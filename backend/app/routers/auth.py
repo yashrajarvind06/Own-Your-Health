@@ -71,12 +71,15 @@ def get_profile(user: User = Depends(get_current_user), db: Session = Depends(ge
         db.add(profile)
         db.commit()
         db.refresh(profile)
+    # Anything already on the emergency card counts too, so the patient isn't asked for it twice
+    ep = db.query(EmergencyQRProfile).filter(EmergencyQRProfile.patient_id == user.id).first()
+    card = lambda field: getattr(ep, field, None) if ep else None
     return PatientProfileResponse(
-        blood_group=profile.blood_group,
-        allergies=profile.allergies,
-        chronic_diseases=profile.chronic_diseases,
-        medications=profile.medications,
-        emergency_contact=profile.emergency_contact,
+        blood_group=profile.blood_group or card("blood_group"),
+        allergies=profile.allergies or card("allergies"),
+        chronic_diseases=profile.chronic_diseases or card("chronic_conditions"),
+        medications=profile.medications or card("medications"),
+        emergency_contact=profile.emergency_contact or card("emergency_contact"),
         past_surgeries=profile.past_surgeries,
     )
 
