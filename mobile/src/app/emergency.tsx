@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack } from "expo-router";
 import { File, Paths } from "expo-file-system";
@@ -195,18 +194,23 @@ export default function EmergencyCard() {
   const age = ageFrom(profile?.date_of_birth) ?? profile?.age;
   const born = profile?.date_of_birth && !isNaN(Date.parse(profile.date_of_birth))
     ? new Date(profile.date_of_birth).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null;
-  const who = [age != null && `${age} yrs`, profile?.gender && cap(profile.gender), born].filter(Boolean).join(" · ");
+  const who = [profile?.gender && cap(profile.gender), born].filter(Boolean).join(" · ");
   const allergies = split(profile?.allergies);
   const ec = splitContact(profile?.emergency_contact);
   const donor = (profile?.organ_donor_status ?? "").toLowerCase() === "yes" ? "Registered donor" : null;
-  const pregnancy = profile?.gender === "female" ? PREGNANCY.find((s) => s.key === profile?.pregnancy_status)?.label : null;
+  const pregnant = profile?.gender === "female" ? ({ pregnant: "Yes", not_pregnant: "No", unknown: "Not sure" } as Record<string, string>)[profile?.pregnancy_status ?? ""] : undefined;
+  // Blood group, age and pregnancy read across one line like an ID card's fields; only blood group is red
+  const fields = [
+    { label: "BLOOD", value: profile?.blood_group ?? "?", red: true },
+    { label: "AGE", value: age != null ? String(age) : null },
+    { label: "PREGNANT", value: pregnant },
+  ].filter((f) => f.value);
   const rows = [
-    { icon: "woman", tint: "#fce4ec", color: "#ad1457", label: "Pregnancy", value: pregnancy },
-    { icon: "pulse", tint: "#e8f0fe", color: colors.primary, label: "Conditions", value: profile?.chronic_conditions },
-    { icon: "medkit", tint: "#e6f4ea", color: colors.ok, label: "Medicines", value: profile?.medications },
-    { icon: "bandage", tint: "#f3efff", color: colors.ai, label: "Past surgeries", value: profile?.surgeries },
-    { icon: "heart", tint: "#fdecea", color: "#c62828", label: "Organ donor", value: donor },
-  ].filter((r) => r.value) as { icon: keyof typeof Ionicons.glyphMap; tint: string; color: string; label: string; value: string }[];
+    { icon: "pulse", label: "Conditions", value: profile?.chronic_conditions },
+    { icon: "medkit", label: "Medicines", value: profile?.medications },
+    { icon: "bandage", label: "Past surgeries", value: profile?.surgeries },
+    { icon: "heart", label: "Organ donor", value: donor },
+  ].filter((r) => r.value) as { icon: keyof typeof Ionicons.glyphMap; label: string; value: string }[];
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={[ui.content, { maxWidth: 560 }]}>
@@ -219,12 +223,10 @@ export default function EmergencyCard() {
       ) : (
         <>
           {/* The ID itself: everything a paramedic needs in one glance */}
-          <LinearGradient colors={["#7f1414", "#b71c1c", "#d93a2f"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.id}>
-            <View style={styles.ring1} />
-            <View style={styles.ring2} />
+          <View style={styles.id}>
             <View style={styles.idTop}>
               <View style={styles.brand}>
-                <View style={styles.brandMark}><Ionicons name="pulse" size={14} color="#b71c1c" /></View>
+                <Ionicons name="medical" size={14} color="#fff" />
                 <Text style={styles.brandText}>EMERGENCY MEDICAL ID</Text>
               </View>
               <View style={styles.status}>
@@ -232,31 +234,39 @@ export default function EmergencyCard() {
                 <Text style={styles.statusText}>{offline ? "Offline copy" : "Offline"}</Text>
               </View>
             </View>
-            <View style={styles.idMid}>
-              {!!profile.photo && <Image source={{ uri: profile.photo }} style={styles.cardPhoto} accessibilityLabel={`Photo of ${profile.name ?? "the card holder"}`} />}
-              <View style={{ flex: 1, gap: 6 }}>
-                <Text style={styles.name} numberOfLines={2}>{profile.name ?? "Your name"}</Text>
-                {!!who && <Text style={styles.who}>{who}</Text>}
+            <View style={styles.idBody}>
+              <View style={styles.idMid}>
+                {!!profile.photo && <Image source={{ uri: profile.photo }} style={styles.cardPhoto} accessibilityLabel={`Photo of ${profile.name ?? "the card holder"}`} />}
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={styles.name} numberOfLines={2}>{profile.name ?? "Your name"}</Text>
+                  {!!who && <Text style={styles.who}>{who}</Text>}
+                </View>
               </View>
-              <View style={styles.drop} accessibilityLabel={`Blood group ${profile.blood_group ?? "not set"}`}>
-                <Ionicons name="water" size={15} color="#b71c1c" />
-                <Text style={styles.dropValue}>{profile.blood_group ?? "?"}</Text>
-                <Text style={styles.dropLabel}>BLOOD</Text>
+              <View style={styles.fields}>
+                {fields.map((f, i) => (
+                  <View key={f.label} style={[styles.field, i > 0 && styles.fieldLine]} accessibilityLabel={`${f.label.toLowerCase()} ${f.value}`}>
+                    <Text style={styles.small}>{f.label}</Text>
+                    <Text style={[styles.fieldValue, f.red && styles.fieldRed]} numberOfLines={1} adjustsFontSizeToFit>{f.value}</Text>
+                  </View>
+                ))}
+              </View>
+              <View style={[styles.allergy, !allergies.length && styles.allergyNone]} accessibilityRole={allergies.length ? "alert" : undefined}>
+                <Ionicons name={allergies.length ? "warning" : "checkmark-circle"} size={20} color={allergies.length ? "#a32d2d" : colors.muted} />
+                {allergies.length ? (
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.allergyLabel}>ALLERGIES</Text>
+                    <Text style={styles.allergyText}>{allergies.join("  ·  ")}</Text>
+                  </View>
+                ) : <Text style={styles.noAllergy}>No known allergies</Text>}
               </View>
             </View>
-            <View style={styles.allergyStrip} accessibilityRole={allergies.length ? "alert" : undefined}>
-              <Ionicons name={allergies.length ? "warning" : "checkmark-circle"} size={18} color="#fff" />
-              <Text style={styles.allergyText} numberOfLines={2}>
-                {allergies.length ? <>ALLERGIC TO  <Text style={{ fontWeight: "900" }}>{allergies.join("  ·  ")}</Text></> : "No known allergies"}
-              </Text>
-            </View>
-          </LinearGradient>
+          </View>
 
           {rows.length > 0 && (
             <View style={styles.list}>
               {rows.map((r, i) => (
                 <View key={r.label} style={[styles.row, i < rows.length - 1 && styles.rowLine]}>
-                  <View style={[styles.rowIcon, { backgroundColor: r.tint }]}><Ionicons name={r.icon} size={18} color={r.color} /></View>
+                  <View style={styles.rowIcon}><Ionicons name={r.icon} size={18} color="#475569" /></View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.small}>{r.label.toUpperCase()}</Text>
                     <Text style={styles.rowValue}>{r.value}</Text>
@@ -268,7 +278,7 @@ export default function EmergencyCard() {
 
           {!!profile.emergency_contact && (
             <View style={styles.contact}>
-              <View style={styles.contactIcon}><Ionicons name="people" size={20} color="#c62828" /></View>
+              <View style={styles.rowIcon}><Ionicons name="people" size={18} color="#475569" /></View>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.small}>EMERGENCY CONTACT</Text>
                 <Text style={styles.rowValue}>{ec.name || profile.emergency_contact}{ec.relation ? <Text style={styles.relation}>  {ec.relation}</Text> : null}</Text>
@@ -318,35 +328,37 @@ function ageFrom(dob?: string | null): number | null {
 
 const soft = { shadowColor: "#1f2a44", shadowOpacity: 0.07, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 2 };
 const styles = StyleSheet.create({
-  id: { borderRadius: 24, padding: 20, paddingBottom: 16, gap: 18, overflow: "hidden", shadowColor: "#7f1414", shadowOpacity: 0.35, shadowRadius: 22, shadowOffset: { width: 0, height: 12 }, elevation: 6 },
-  ring1: { position: "absolute", right: -80, top: -80, width: 260, height: 260, borderRadius: 130, borderWidth: 34, borderColor: "rgba(255,255,255,0.07)" },
-  ring2: { position: "absolute", left: -60, bottom: -110, width: 220, height: 220, borderRadius: 110, backgroundColor: "rgba(0,0,0,0.12)" },
-  idTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  id: { backgroundColor: colors.card, borderRadius: 16, overflow: "hidden", borderWidth: 1, borderColor: "#e2e8f0", ...soft },
+  idTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: "#8b1e1e", paddingHorizontal: 16, paddingVertical: 9 },
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  brandMark: { width: 24, height: 24, borderRadius: 7, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
-  brandText: { color: "#fff", fontSize: 12, fontWeight: "900", letterSpacing: 1.3 },
-  status: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(0,0,0,0.22)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  statusText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  brandText: { color: "#fff", fontSize: 11, fontWeight: "800", letterSpacing: 1.6 },
+  status: { flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 },
+  statusText: { color: "#fff", fontSize: 11, fontWeight: "700" },
+  idBody: { padding: 16, gap: 16 },
   idMid: { flexDirection: "row", alignItems: "center", gap: 14 },
-  name: { color: "#fff", fontSize: 30, fontWeight: "800", letterSpacing: -0.5 },
-  who: { color: "#ffd8d4", fontSize: 14, fontWeight: "600" },
-  drop: { width: 94, height: 94, borderRadius: 47, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", borderWidth: 4, borderColor: "rgba(255,255,255,0.45)" },
-  dropLabel: { color: "#b71c1c", fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
-  dropValue: { color: "#b71c1c", fontSize: 30, fontWeight: "900", lineHeight: 32 },
-  allergyStrip: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "rgba(0,0,0,0.25)", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11 },
-  allergyText: { flex: 1, color: "#fff", fontSize: 14, fontWeight: "700", letterSpacing: 0.4 },
+  name: { color: "#0f172a", fontSize: 22, fontWeight: "800", letterSpacing: -0.3 },
+  who: { color: "#64748b", fontSize: 13, fontWeight: "600" },
+  fields: { flexDirection: "row", borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#e2e8f0", paddingVertical: 10 },
+  field: { flex: 1, gap: 3, paddingHorizontal: 10 },
+  fieldLine: { borderLeftWidth: 1, borderLeftColor: "#e2e8f0" },
+  fieldValue: { color: "#0f172a", fontSize: 20, fontWeight: "800" },
+  fieldRed: { color: "#8b1e1e" },
+  allergy: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fef2f2", borderLeftWidth: 4, borderLeftColor: "#b91c1c", paddingHorizontal: 14, paddingVertical: 11 },
+  allergyNone: { backgroundColor: "#f8fafc", borderLeftColor: "#cbd5e1" },
+  allergyLabel: { color: "#b91c1c", fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
+  allergyText: { color: "#7f1d1d", fontSize: 16, fontWeight: "800" },
+  noAllergy: { flex: 1, color: "#64748b", fontSize: 14, fontWeight: "700" },
   list: { backgroundColor: colors.card, borderRadius: 20, paddingHorizontal: 16, ...soft },
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14 },
   rowLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#d5dbe5" },
-  rowIcon: { width: 38, height: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  rowIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: "#f1f5f9", alignItems: "center", justifyContent: "center" },
   rowValue: { color: colors.text, fontSize: 16, fontWeight: "700", lineHeight: 21 },
   small: { color: colors.muted, fontSize: 11, fontWeight: "800", letterSpacing: 1 },
   contact: { flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: colors.card, borderRadius: 20, padding: 16, ...soft },
-  contactIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: "#fdecea", alignItems: "center", justifyContent: "center" },
   photoPick: { width: 88, height: 88, borderRadius: 44, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center", overflow: "hidden", borderWidth: 2, borderColor: colors.border },
   photoImg: { width: 88, height: 88 },
   photoLink: { color: colors.primary, fontWeight: "700", marginRight: 16 },
-  cardPhoto: { width: 76, height: 76, borderRadius: 38, borderWidth: 3, borderColor: "rgba(255,255,255,0.85)" },
+  cardPhoto: { width: 72, height: 88, borderRadius: 8 },
   ageBox: { backgroundColor: "#f1f4f9", justifyContent: "center" },
   ageValue: { color: colors.text, fontSize: 16, fontWeight: "700" },
   agePlaceholder: { color: "#6e7891", fontSize: 16 },

@@ -199,7 +199,7 @@ def _row(label: str, value: Optional[str]) -> str:
 
 def _build_ecard_html(profile: EmergencyQRProfile) -> str:
     name = _safe(profile.name) or "Unknown Patient"
-    phone = _safe(profile.phone) or "N/A"
+    phone = _safe(profile.phone)
     donor = "Yes" if (profile.organ_donor_status or "").lower() == "yes" else "No"
     if donor == "Yes" and _safe(profile.organ_donor_details):
         donor = f"Yes - {_safe(profile.organ_donor_details)}"
@@ -207,34 +207,51 @@ def _build_ecard_html(profile: EmergencyQRProfile) -> str:
     age = _age_from(profile.date_of_birth)  # from the birth date first: a stored age goes stale every birthday
     if age is None:
         age = profile.age
-    demographics = "".join(
-        [
-            _row("Date of Birth", profile.date_of_birth),
-            _row("Age", str(age) if age is not None else None),
-            _row("Gender", (profile.gender or "").capitalize() or None),
-            # only asked of women, so it isn't shown as "Not specified" for everyone else
-            _row("Pregnancy Status", PREGNANCY_LABELS.get(profile.pregnancy_status or "", profile.pregnancy_status))
-            if (profile.gender or "").lower() == "female" else "",
-        ]
-    )
+    female = (profile.gender or "").lower() == "female"
+    try:
+        born = date.fromisoformat((profile.date_of_birth or "").strip())
+        born_text = f"Born {born.day} {born:%b %Y}"
+    except ValueError:
+        born_text = _safe(profile.date_of_birth) and f"Born {_safe(profile.date_of_birth)}"
+    who = " · ".join(x for x in [_safe((profile.gender or "").capitalize()), born_text] if x)
+
     # lets a paramedic match the card to the person; re-checked so only a validated image is inlined
     photo = (
         f'<img class="photo" src="{profile.photo}" alt="Photo of {name}" />'
         if profile.photo and PHOTO_PREFIX.match(profile.photo) else ""
     )
+
+    def field(label: str, value: Optional[str], kind: str = "") -> str:
+        return f'<div class="field {kind}"><div class="label">{label}</div><div class="field-value">{_safe(value) or "&ndash;"}</div></div>'
+
+    fields = "".join([
+        field("Blood group", profile.blood_group, "blood"),
+        field("Age", str(age) if age is not None else None),
+        # only asked of women, so nobody else gets an empty field
+        field("Pregnancy", PREGNANCY_LABELS.get(profile.pregnancy_status or "", profile.pregnancy_status)) if female else "",
+    ])
+
     allergies = _safe(profile.allergies)
-    # Allergies are what a paramedic must see first, so they sit above everything else
-    allergy_alert = f'<div class="alert"><div class="eyebrow">&#9888; Allergies</div><div class="alert-value">{allergies}</div></div>' if allergies else ""
+    # Allergies are what a paramedic must see first after who this is, so they get the only loud box
+    allergy_box = (
+        f'<div class="alert"><div class="alert-label">Allergies</div><div class="alert-value">{allergies}</div></div>'
+        if allergies else '<div class="alert none"><div class="alert-label">Allergies</div><div class="alert-value">No known allergies</div></div>'
+    )
+
+    contact = _safe(profile.emergency_contact)
+    digits = re.findall(r"\d{10}", profile.emergency_contact or "")
+    call = f'<a class="call" href="tel:{digits[-1]}">Call</a>' if digits else ""
+    contact_box = (
+        f'<div class="contact"><div><div class="label">Emergency contact</div><div class="value">{contact}</div></div>{call}</div>'
+        if contact else ""
+    )
 
     summary = "".join(
         [
-            _row("Blood Group", profile.blood_group),
-            _row("Emergency Contact", profile.emergency_contact),
-            _row("Current Medications", profile.medications),
-            _row("Chronic Conditions", profile.chronic_conditions),
-            _row("Past Surgeries", profile.surgeries),
-            _row("Allergies", profile.allergies),
-            _row("Organ Donor", donor),
+            _row("Current medications", profile.medications),
+            _row("Chronic conditions", profile.chronic_conditions),
+            _row("Past surgeries", profile.surgeries),
+            _row("Organ donor", donor),
         ]
     )
 
@@ -246,233 +263,54 @@ def _build_ecard_html(profile: EmergencyQRProfile) -> str:
   <title>Emergency Health Card - {name}</title>
   <style>
     * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      min-height: 100vh;
-      font-family: 'Segoe UI', sans-serif;
-      background:
-        radial-gradient(circle at top left, rgba(253, 186, 116, .28), transparent 26%),
-        radial-gradient(circle at top right, rgba(248, 113, 113, .22), transparent 22%),
-        linear-gradient(180deg, #fff7ed 0%, #fff 62%);
-      color: #111827;
-      padding: 18px;
-    }}
-    .card {{
-      max-width: 640px;
-      margin: 0 auto;
-      background: rgba(255,255,255,.95);
-      border: 1px solid rgba(251, 146, 60, .18);
-      border-radius: 28px;
-      overflow: hidden;
-      box-shadow: 0 28px 60px rgba(127, 29, 29, .16);
-    }}
-    .hero {{
-      padding: 28px;
-      color: white;
-      background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 48%, #ea580c 100%);
-      position: relative;
-    }}
-    .hero::after {{
-      content: "";
-      position: absolute;
-      right: -40px;
-      bottom: -70px;
-      width: 220px;
-      height: 220px;
-      background: radial-gradient(circle, rgba(255,255,255,.15), transparent 65%);
-    }}
-    .tag {{
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 14px;
-      border-radius: 999px;
-      background: rgba(255,255,255,.14);
-      border: 1px solid rgba(255,255,255,.18);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1.4px;
-      text-transform: uppercase;
-    }}
-    .pulse {{
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background: #fde68a;
-      box-shadow: 0 0 0 0 rgba(253,230,138,.8);
-      animation: pulse 1.6s infinite;
-    }}
-    @keyframes pulse {{
-      0% {{ box-shadow: 0 0 0 0 rgba(253,230,138,.8); }}
-      70% {{ box-shadow: 0 0 0 12px rgba(253,230,138,0); }}
-      100% {{ box-shadow: 0 0 0 0 rgba(253,230,138,0); }}
-    }}
-    .title {{
-      margin: 18px 0 6px;
-      font-size: 34px;
-      line-height: 1;
-      font-weight: 800;
-      letter-spacing: -.8px;
-      max-width: 80%;
-    }}
-    .hero-meta {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 16px;
-    }}
-    .photo {{
-      position: absolute;
-      top: 24px;
-      right: 24px;
-      z-index: 1;
-      width: 96px;
-      height: 96px;
-      border-radius: 20px;
-      object-fit: cover;
-      border: 3px solid rgba(255,255,255,.85);
-      background: white;
-    }}
-    .pill {{
-      display: inline-flex;
-      align-items: center;
-      padding: 10px 14px;
-      border-radius: 999px;
-      background: rgba(255,255,255,.12);
-      border: 1px solid rgba(255,255,255,.16);
-      font-size: 13px;
-      font-weight: 600;
-    }}
-    .body {{ padding: 24px; }}
-    .hero-grid {{
-      display: grid;
-      grid-template-columns: 1.1fr .9fr;
-      gap: 16px;
-      margin-bottom: 16px;
-    }}
-    .panel {{
-      border-radius: 20px;
-      padding: 18px;
-      border: 1px solid #fed7aa;
-      background: linear-gradient(180deg, #fff, #fffaf5);
-    }}
-    .priority {{
-      background: linear-gradient(180deg, #7f1d1d, #991b1b);
-      border: none;
-      color: white;
-    }}
-    .eyebrow {{
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 1.5px;
-      font-weight: 700;
-      opacity: .8;
-    }}
-    .critical {{
-      margin-top: 12px;
-      font-size: 40px;
-      line-height: 1;
-      font-weight: 900;
-      letter-spacing: -1px;
-    }}
-    .subtle {{
-      margin-top: 12px;
-      font-size: 12px;
-      line-height: 1.55;
-      color: rgba(255,255,255,.82);
-    }}
-    .alert {{
-      border-radius: 20px;
-      padding: 16px 18px;
-      margin-bottom: 16px;
-      background: #b91c1c;
-      color: white;
-    }}
-    .alert-value {{
-      margin-top: 6px;
-      font-size: 22px;
-      font-weight: 800;
-      line-height: 1.3;
-    }}
-    .section {{
-      border-radius: 20px;
-      padding: 18px;
-      background: white;
-      border: 1px solid #fed7aa;
-    }}
-    .section-title {{
-      color: #b45309;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 1.5px;
-      font-weight: 800;
-      margin-bottom: 14px;
-    }}
-    .row {{
-      padding: 12px 0;
-      border-bottom: 1px solid #ffedd5;
-    }}
+    body {{ margin: 0; min-height: 100vh; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; padding: 24px 16px; }}
+    .card {{ max-width: 560px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 12px 32px rgba(15, 23, 42, .06); }}
+    .strip {{ display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #8b1e1e; color: #fff; padding: 11px 20px; font-size: 11px; font-weight: 700; letter-spacing: 1.8px; text-transform: uppercase; }}
+    .cross {{ display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 9px; border-radius: 4px; background: #fff; color: #8b1e1e; font-size: 14px; font-weight: 900; line-height: 1; vertical-align: -4px; }}
+    .phone {{ font-size: 12px; letter-spacing: .4px; opacity: .9; }}
+    .body {{ padding: 22px 20px; display: grid; gap: 18px; }}
+    .who {{ display: flex; align-items: center; gap: 16px; }}
+    .photo {{ width: 76px; height: 92px; border-radius: 6px; object-fit: cover; flex-shrink: 0; border: 1px solid #e2e8f0; }}
+    .name {{ font-size: 24px; font-weight: 700; letter-spacing: -.3px; line-height: 1.2; }}
+    .meta {{ margin-top: 4px; color: #64748b; font-size: 14px; }}
+    .fields {{ display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; padding: 12px 0; }}
+    .field {{ padding: 0 14px; }}
+    .field + .field {{ border-left: 1px solid #e2e8f0; }}
+    .field:first-child {{ padding-left: 0; }}
+    .field-value {{ font-size: 20px; font-weight: 700; }}
+    .field.blood .field-value {{ color: #8b1e1e; font-size: 24px; }}
+    .alert {{ background: #fef2f2; border-left: 4px solid #b91c1c; padding: 12px 16px; }}
+    .alert-label {{ color: #b91c1c; font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }}
+    .alert-value {{ margin-top: 2px; color: #7f1d1d; font-size: 18px; font-weight: 700; line-height: 1.35; }}
+    .alert.none {{ background: #f8fafc; border-left-color: #cbd5e1; }}
+    .alert.none .alert-label, .alert.none .alert-value {{ color: #64748b; }}
+    .alert.none .alert-value {{ font-size: 15px; }}
+    .contact {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; }}
+    .call {{ flex-shrink: 0; background: #166534; color: #fff; text-decoration: none; font-size: 14px; font-weight: 700; border-radius: 8px; padding: 9px 18px; }}
+    .section {{ border: 1px solid #e2e8f0; border-radius: 10px; padding: 2px 16px; }}
+    .row {{ padding: 11px 0; border-bottom: 1px solid #f1f5f9; }}
     .row:last-child {{ border-bottom: none; }}
-    .label {{
-      color: #9a3412;
-      font-size: 10px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 1.4px;
-      margin-bottom: 5px;
-    }}
-    .value {{
-      color: #111827;
-      font-size: 15px;
-      line-height: 1.5;
-      font-weight: 600;
-      white-space: pre-line;
-    }}
-    .footer {{
-      padding: 14px 24px 18px;
-      text-align: center;
-      color: #9ca3af;
-      font-size: 11px;
-      border-top: 1px solid #ffedd5;
-      background: #fffaf5;
-    }}
-    @media (max-width: 640px) {{
-      .title {{ max-width: 100%; font-size: 28px; }}
-      .hero-grid {{ grid-template-columns: 1fr; }}
-      .photo {{ position: static; display: block; margin-bottom: 14px; }}
-    }}
+    .label {{ color: #64748b; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 3px; }}
+    .value {{ color: #0f172a; font-size: 15px; line-height: 1.45; font-weight: 600; white-space: pre-line; }}
+    .footer {{ padding: 12px 20px 14px; color: #94a3b8; font-size: 11px; border-top: 1px solid #f1f5f9; background: #f8fafc; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }}
+    @media (max-width: 480px) {{ body {{ padding: 10px; }} .name {{ font-size: 21px; }} .photo {{ width: 64px; height: 78px; }} .field {{ padding: 0 10px; }} .field-value {{ font-size: 17px; }} }}
+    @media print {{ body {{ background: #fff; padding: 0; }} .card {{ box-shadow: none; }} .call {{ display: none; }} }}
   </style>
 </head>
 <body>
   <div class="card">
-    <div class="hero">
-      {photo}
-      <div class="tag"><span class="pulse"></span>Emergency Health Card</div>
-      <div class="title">{name}</div>
-      <div class="hero-meta">
-        <div class="pill">Phone: {phone}</div>
-        <div class="pill">Emergency Contact: {_safe(profile.emergency_contact) or 'Not listed'}</div>
-      </div>
-    </div>
+    <div class="strip"><span><span class="cross">+</span>Emergency medical ID</span>{f'<span class="phone">{phone}</span>' if phone else ""}</div>
     <div class="body">
-      {allergy_alert}
-      <div class="hero-grid">
-        <div class="panel priority">
-          <div class="eyebrow">Primary Clinical Marker</div>
-          <div class="critical">{_safe(profile.blood_group) or 'N/A'}</div>
-          <div class="subtle">This card is designed for emergency triage. Verify history with the patient or emergency contact when possible.</div>
-        </div>
-        <div class="panel">
-          <div class="section-title">Demographics</div>
-          {demographics}
-        </div>
+      <div class="who">
+        {photo}
+        <div><div class="name">{name}</div>{f'<div class="meta">{who}</div>' if who else ""}</div>
       </div>
-      <div class="section">
-        <div class="section-title">Clinical Summary</div>
-        {summary}
-      </div>
+      <div class="fields">{fields}</div>
+      {allergy_box}
+      {contact_box}
+      <div class="section">{summary}</div>
     </div>
-    <div class="footer">OwnYourHealth Emergency Card · The same QR always resolves to the latest saved profile</div>
+    <div class="footer"><span>OwnYourHealth emergency card</span><span>Always shows the latest saved details. Confirm with the patient or contact when possible.</span></div>
   </div>
 </body>
 </html>"""
