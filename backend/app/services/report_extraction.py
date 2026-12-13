@@ -1,3 +1,4 @@
+import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -5,16 +6,22 @@ from pathlib import Path
 import pytesseract
 from PIL import Image
 
-pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+# Local Windows installs; on Linux (Docker) tesseract and poppler are on PATH
+if os.name == "nt":
+    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+POPPLER_PATH = r"C:\poppler\Library\bin" if os.name == "nt" else None
 
 TESSERACT_CONFIG = "--oem 3 --psm 6"
-poppler_path=r"C:\Users\yashr\Downloads\Release-25.12.0\poppler-25.12.0\Library\bin"
+OCR_MAX_SIDE = 2000
 
 
 def extract_text_from_image(file_path: str) -> str:
     try:
         img = Image.open(file_path)
-        text = pytesseract.image_to_string(img, config=TESSERACT_CONFIG)
+        img.draft("L", (OCR_MAX_SIDE, OCR_MAX_SIDE))  # JPEG: decode straight at reduced size, saves most of the memory
+        img = img.convert("L")
+        img.thumbnail((OCR_MAX_SIDE, OCR_MAX_SIDE))  # a 12 MP phone photo needs ~10x the RAM and time for no better text
+        text = pytesseract.image_to_string(img, config=TESSERACT_CONFIG, nice=10)  # low priority: live requests go first
         return text.strip()
     except Exception:
         return ""
@@ -37,13 +44,14 @@ def extract_text_from_pdf(file_path: str) -> str:
         try:
             images = convert_from_path(
                 file_path,
-                poppler_path=r"C:\poppler\Library\bin",
+                poppler_path=POPPLER_PATH,
+                dpi=150, first_page=1, last_page=3,  # memory: the first pages carry the results
             )
 
             for img in images:
                 text += pytesseract.image_to_string(
                     img,
-                    config=TESSERACT_CONFIG,
+                    config=TESSERACT_CONFIG, nice=10,
                 )
         except Exception:
             return ""
@@ -104,6 +112,8 @@ def parse_date(date_str: str) -> datetime | None:
 
 def extract_bp(text: str) -> tuple[int | None, int | None]:
     match = re.search(r"(\d{2,3})\s*/\s*(\d{2,3})", text)
+    if not match:  # reports that list "systolic bp: 168 ... diastolic bp: 102" separately
+        match = re.search(r"systolic[^\d]{0,20}(\d{2,3}).{0,60}?diastolic[^\d]{0,20}(\d{2,3})", text)
     if match:
         sys = int(match.group(1))
         dia = int(match.group(2))
@@ -130,6 +140,24 @@ def extract_glucose(text: str) -> int | None:
     return None
 
 
+def extract_weight(text: str) -> int | None:
+    match = re.search(r"weight[^\d]{0,20}(\d{2,3})(?:\.\d+)?\s*kg", text)
+    if match:
+        val = int(match.group(1))
+        if 2 <= val <= 300:
+            return val
+    return None
+
+
+def extract_temperature(text: str) -> str | None:
+    match = re.search(r"(?:temp|temperature)[^\d]{0,20}(\d{2,3}(?:\.\d)?)", text)
+    if match:
+        val = float(match.group(1))
+        if 34 <= val <= 43 or 93 <= val <= 109:  # celsius or fahrenheit
+            return match.group(1)
+    return None
+
+
 def extract_structured_data(cleaned_text: str) -> dict[str, int | None]:
     bp_systolic, bp_diastolic = extract_bp(cleaned_text)
     heart_rate = extract_heart_rate(cleaned_text)
@@ -139,8 +167,9 @@ def extract_structured_data(cleaned_text: str) -> dict[str, int | None]:
         "bp_diastolic": bp_diastolic,
         "heart_rate": heart_rate,
         "glucose": glucose,
+        "weight": extract_weight(cleaned_text),
+        "temperature": extract_temperature(cleaned_text),
     }
-    print("FINAL STRUCTURED DATA:", data)
     return data
 
 
@@ -268,9 +297,6 @@ def generate_report_summary(raw_text: str, cleaned_text: str) -> tuple[str | Non
     report_type = detect_report_type(cleaned_text)
     condition = extract_condition(raw_text, cleaned_text, report_type)
     source = extract_source(raw_text, cleaned_text)
-    print("DEBUG → REPORT TYPE:", report_type)
-    print("DEBUG → CONDITION:", condition)
-    print("DEBUG → SOURCE:", source)
 
     if report_type == "PRESCRIPTION":
      return "Handwritten prescription", report_type, None, True
@@ -301,15 +327,11 @@ def extract_report_data(file_path: str, mime_type: str | None) -> dict[str, obje
     else:
         raw_text = extract_text_from_image(file_path)
 
-    print("OCR RAW TEXT:", raw_text)
     cleaned_text = clean_text(raw_text)
     structured = extract_structured_data(cleaned_text)
     summary, report_type, condition, is_handwritten = generate_report_summary(raw_text, cleaned_text)
     report_date_str = extract_report_date(raw_text)
     report_date = parse_date(report_date_str) if report_date_str else None
-    print("STRUCTURED DATA:", structured)
-    print("OCR DATE:", report_date_str)
-    print("PARSED DATE:", report_date)
 
     return {
         "raw_text": raw_text[:10000].strip(),
@@ -319,6 +341,8 @@ def extract_report_data(file_path: str, mime_type: str | None) -> dict[str, obje
         "bp_diastolic": structured.get("bp_diastolic"),
         "heart_rate": structured.get("heart_rate"),
         "glucose": structured.get("glucose"),
+        "weight": structured.get("weight"),
+        "temperature": structured.get("temperature"),
         "summary": summary,
         "report_type": report_type,
         "condition": condition,

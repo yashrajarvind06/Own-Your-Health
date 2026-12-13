@@ -20,7 +20,7 @@ export function Button({
   disabled,
   ...props
 }: ButtonProps) {
-  const baseStyles = "inline-flex items-center justify-center font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none rounded-lg";
+  const baseStyles = "inline-flex cursor-pointer items-center justify-center font-medium transition-[color,background-color,border-color,transform] duration-150 ease-ui hover:-translate-y-px active:translate-y-px active:scale-[.985] active:duration-[90ms] motion-reduce:transform-none focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none rounded-lg";
 
   const variants = {
     primary: "bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500",

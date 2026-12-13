@@ -1,12 +1,15 @@
 import io
 import os
+import re
+import secrets
+from datetime import date
 from html import escape
 from typing import Optional
 
 import qrcode
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -31,11 +34,29 @@ class EmergencyQRSaveRequest(BaseModel):
     organ_donor_status: Optional[str] = None
     organ_donor_details: Optional[str] = None
     pregnancy_status: Optional[str] = None
+    photo: Optional[str] = None  # data:image/jpeg;base64,... ; "" or null removes it
+
+    @field_validator("photo")
+    @classmethod
+    def _photo_is_small_image(cls, v: Optional[str]) -> Optional[str]:
+        if v and (not PHOTO_PREFIX.match(v) or len(v) > MAX_PHOTO_CHARS):
+            raise ValueError("Photo must be a JPEG or PNG under about 1 MB")
+        return v or None
 
 
-def _ecard_url(patient_id: int) -> str:
+PHOTO_PREFIX = re.compile(r"^data:image/(jpeg|png);base64,[A-Za-z0-9+/=]+$")
+MAX_PHOTO_CHARS = 1_400_000  # ~1 MB of image; the app sends ~50 KB
+
+
+def _ecard_url(card_token: str) -> str:
     base = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
-    return f"{base}/api/emergency-qr/card/{patient_id}"
+    return f"{base}/api/emergency-qr/card/{card_token}"
+
+
+def _ensure_card_token(profile: EmergencyQRProfile) -> str:
+    if not profile.card_token:
+        profile.card_token = secrets.token_urlsafe(24)
+    return profile.card_token
 
 
 @router.post("/save")
@@ -66,10 +87,13 @@ def save_emergency_qr_profile(
     profile.organ_donor_status = payload.organ_donor_status
     profile.organ_donor_details = payload.organ_donor_details
     profile.pregnancy_status = payload.pregnancy_status
+    if "photo" in payload.model_fields_set:  # older clients don't send it; leave their photo alone
+        profile.photo = payload.photo
+    _ensure_card_token(profile)
 
     db.commit()
     db.refresh(profile)
-    return {"patient_id": user.id, "message": "Saved successfully"}
+    return {"patient_id": user.id, "card_token": profile.card_token, "message": "Saved successfully"}
 
 
 @router.get("/me")
@@ -83,10 +107,14 @@ def get_my_qr_profile(
 
     if not profile:
         return {"exists": False}
+    if not profile.card_token:  # profiles saved before card tokens existed
+        _ensure_card_token(profile)
+        db.commit()
 
     return {
         "exists": True,
         "patient_id": user.id,
+        "card_token": profile.card_token,
         "name": profile.name,
         "phone": profile.phone,
         "emergency_contact": profile.emergency_contact,
@@ -101,13 +129,14 @@ def get_my_qr_profile(
         "organ_donor_status": profile.organ_donor_status,
         "organ_donor_details": profile.organ_donor_details,
         "pregnancy_status": profile.pregnancy_status,
+        "photo": profile.photo,
     }
 
 
-@router.get("/card/{patient_id}", response_class=HTMLResponse)
-def get_ecard(patient_id: int, db: Session = Depends(get_db)):
+@router.get("/card/{card_token}", response_class=HTMLResponse)
+def get_ecard(card_token: str, db: Session = Depends(get_db)):
     profile = db.query(EmergencyQRProfile).filter(
-        EmergencyQRProfile.patient_id == patient_id
+        EmergencyQRProfile.card_token == card_token
     ).first()
 
     if not profile:
@@ -116,10 +145,10 @@ def get_ecard(patient_id: int, db: Session = Depends(get_db)):
     return HTMLResponse(content=_build_ecard_html(profile), status_code=200)
 
 
-@router.get("/qr/{patient_id}")
-def get_qr(patient_id: int, db: Session = Depends(get_db)):
+@router.get("/qr/{card_token}")
+def get_qr(card_token: str, db: Session = Depends(get_db)):
     profile = db.query(EmergencyQRProfile).filter(
-        EmergencyQRProfile.patient_id == patient_id
+        EmergencyQRProfile.card_token == card_token
     ).first()
     if not profile:
         raise HTTPException(status_code=404, detail="Emergency profile not found. Save it first.")
@@ -130,7 +159,7 @@ def get_qr(patient_id: int, db: Session = Depends(get_db)):
         box_size=10,
         border=4,
     )
-    qr.add_data(_ecard_url(patient_id))
+    qr.add_data(_ecard_url(card_token))
     qr.make(fit=True)
     img = qr.make_image(fill_color="#8b1e1e", back_color="white")
 
@@ -142,6 +171,18 @@ def get_qr(patient_id: int, db: Session = Depends(get_db)):
 
 def _safe(value: Optional[str]) -> str:
     return escape(value.strip()) if value and value.strip() else ""
+
+
+def _age_from(dob: Optional[str]) -> Optional[int]:
+    try:
+        born = date.fromisoformat((dob or "").strip())
+    except ValueError:
+        return None
+    today = date.today()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+
+PREGNANCY_LABELS = {"pregnant": "Pregnant", "not_pregnant": "Not pregnant", "unknown": "Not sure"}
 
 
 def _row(label: str, value: Optional[str]) -> str:
@@ -163,17 +204,27 @@ def _build_ecard_html(profile: EmergencyQRProfile) -> str:
     if donor == "Yes" and _safe(profile.organ_donor_details):
         donor = f"Yes - {_safe(profile.organ_donor_details)}"
 
+    age = _age_from(profile.date_of_birth)  # from the birth date first: a stored age goes stale every birthday
+    if age is None:
+        age = profile.age
     demographics = "".join(
         [
             _row("Date of Birth", profile.date_of_birth),
-            _row("Age", str(profile.age) if profile.age is not None else None),
-            _row("Gender", profile.gender),
-            _row(
-                "Pregnancy Status",
-                profile.pregnancy_status if (profile.gender or "").lower() == "female" else None,
-            ),
+            _row("Age", str(age) if age is not None else None),
+            _row("Gender", (profile.gender or "").capitalize() or None),
+            # only asked of women, so it isn't shown as "Not specified" for everyone else
+            _row("Pregnancy Status", PREGNANCY_LABELS.get(profile.pregnancy_status or "", profile.pregnancy_status))
+            if (profile.gender or "").lower() == "female" else "",
         ]
     )
+    # lets a paramedic match the card to the person; re-checked so only a validated image is inlined
+    photo = (
+        f'<img class="photo" src="{profile.photo}" alt="Photo of {name}" />'
+        if profile.photo and PHOTO_PREFIX.match(profile.photo) else ""
+    )
+    allergies = _safe(profile.allergies)
+    # Allergies are what a paramedic must see first, so they sit above everything else
+    allergy_alert = f'<div class="alert"><div class="eyebrow">&#9888; Allergies</div><div class="alert-value">{allergies}</div></div>' if allergies else ""
 
     summary = "".join(
         [
@@ -270,6 +321,18 @@ def _build_ecard_html(profile: EmergencyQRProfile) -> str:
       gap: 10px;
       margin-top: 16px;
     }}
+    .photo {{
+      position: absolute;
+      top: 24px;
+      right: 24px;
+      z-index: 1;
+      width: 96px;
+      height: 96px;
+      border-radius: 20px;
+      object-fit: cover;
+      border: 3px solid rgba(255,255,255,.85);
+      background: white;
+    }}
     .pill {{
       display: inline-flex;
       align-items: center;
@@ -318,6 +381,19 @@ def _build_ecard_html(profile: EmergencyQRProfile) -> str:
       line-height: 1.55;
       color: rgba(255,255,255,.82);
     }}
+    .alert {{
+      border-radius: 20px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      background: #b91c1c;
+      color: white;
+    }}
+    .alert-value {{
+      margin-top: 6px;
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.3;
+    }}
     .section {{
       border-radius: 20px;
       padding: 18px;
@@ -363,12 +439,14 @@ def _build_ecard_html(profile: EmergencyQRProfile) -> str:
     @media (max-width: 640px) {{
       .title {{ max-width: 100%; font-size: 28px; }}
       .hero-grid {{ grid-template-columns: 1fr; }}
+      .photo {{ position: static; display: block; margin-bottom: 14px; }}
     }}
   </style>
 </head>
 <body>
   <div class="card">
     <div class="hero">
+      {photo}
       <div class="tag"><span class="pulse"></span>Emergency Health Card</div>
       <div class="title">{name}</div>
       <div class="hero-meta">
@@ -377,6 +455,7 @@ def _build_ecard_html(profile: EmergencyQRProfile) -> str:
       </div>
     </div>
     <div class="body">
+      {allergy_alert}
       <div class="hero-grid">
         <div class="panel priority">
           <div class="eyebrow">Primary Clinical Marker</div>

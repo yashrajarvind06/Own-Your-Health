@@ -1,0 +1,9 @@
+name = "ownyourhealth-keepalive"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true

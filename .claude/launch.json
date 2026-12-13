@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "Set-Location 'E:\\VIT\\OwnYourHealth New\\backend'; .\\venv\\Scripts\\python.exe -m uvicorn app.main:app --port 8000"],
+      "port": 8000
+    },
+    {
+      "name": "patient-app",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "Set-Location 'E:\\VIT\\OwnYourHealth New\\mobile'; npx expo start --web --port 8081"],
+      "port": 8081
+    },
+    {
+      "name": "doctor-web",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "Set-Location 'E:\\VIT\\OwnYourHealth New\\frontend'; npm run dev -- --port 5173"],
+      "port": 5173
+    }
+  ]
+}
