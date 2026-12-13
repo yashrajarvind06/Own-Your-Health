@@ -9,6 +9,7 @@ import { shrinkImage } from "@/lib/shrinkImage";
 import { colors } from "@/lib/theme";
 import DateField from "@/components/DateField";
 import { Group, Muted, Row, ui } from "@/components/ui";
+import { AiSteps, FadeIn } from "@/components/Loading";
 
 type Picked = { uri: string; name: string; mimeType: string; file?: File };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -114,6 +115,7 @@ export default function Upload() {
           placeholder="e.g. Treated for fever and cough" placeholderTextColor="#6e7891" accessibilityLabel="Short summary" />
       </Group>
 
+      {busy && <FadeIn><AiSteps title="Adding your record" every={1200} steps={["Preparing your file", "Uploading securely", "Saving to your records"]} /></FadeIn>}
       {error && <Text style={ui.error}>{error}</Text>}
       {!picked && <Muted>PDF or photo, up to 15 MB.</Muted>}
 

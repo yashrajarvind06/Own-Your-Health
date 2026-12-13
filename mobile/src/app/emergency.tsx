@@ -9,6 +9,7 @@ import { API_BASE } from "@/lib/api";
 import { colors } from "@/lib/theme";
 import { Button, Card, Chip, Muted, ui } from "@/components/ui";
 import NearbyHelp from "@/components/NearbyHelp";
+import { FadeIn, Skeleton, SkeletonRows } from "@/components/Loading";
 import { type Contact, joinContact, RELATIONS, splitContact, validMobile } from "@/lib/contact";
 import { takeProfilePhoto } from "@/lib/photo";
 
@@ -48,6 +49,7 @@ export default function EmergencyCard() {
   const { token, request } = useSession();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [offline, setOffline] = useState(false);
+  const [loaded, setLoaded] = useState(false); // until the first answer, show a skeleton, not the "fill your profile" box
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Profile>({});
   const [contact, setContact] = useState<Contact | null>(null); // null until the contact fields are touched
@@ -64,6 +66,8 @@ export default function EmergencyCard() {
     } catch {
       setProfile(await cache.load().catch(() => null));
       setOffline(true);
+    } finally {
+      setLoaded(true);
     }
   }, [token, request]);
 
@@ -210,7 +214,12 @@ export default function EmergencyCard() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={[ui.content, { maxWidth: 560 }]}>
       <Stack.Screen options={{ title: "Emergency card" }} />
-      {!profile && !offline ? (
+      {!loaded ? (
+        <View style={{ gap: 14 }}>
+          <Skeleton h={230} r={24} />
+          <SkeletonRows count={3} label={false} />
+        </View>
+      ) : !profile && !offline ? (
         <>
           <Locked missing={["Blood group", "Emergency contact"]} />
           <NearbyHelp />
@@ -222,6 +231,7 @@ export default function EmergencyCard() {
         </>
       ) : (
         <>
+          <FadeIn>
           {/* The ID itself: everything a paramedic needs in one glance */}
           <LinearGradient colors={["#7f1414", "#b71c1c", "#d93a2f"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.id}>
             <View style={styles.ring1} />
@@ -255,6 +265,7 @@ export default function EmergencyCard() {
               </Text>
             </View>
           </LinearGradient>
+          </FadeIn>
 
           {rows.length > 0 && (
             <View style={styles.list}>

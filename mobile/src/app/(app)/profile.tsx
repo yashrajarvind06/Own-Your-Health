@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 import { Button, Group, LargeTitle, Muted, Row, ui } from "@/components/ui";
+import { SkeletonCard, SkeletonRows } from "@/components/Loading";
 import WelcomeTour from "@/components/WelcomeTour";
 
 type Profile = {
@@ -73,6 +74,7 @@ export default function ProfileScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={[ui.content, { maxWidth: 760 }]} keyboardShouldPersistTaps="handled">
       <LargeTitle title="Profile" />
+      {!profile && <><SkeletonCard lines={1} /><SkeletonRows count={4} /><SkeletonRows count={3} /></>}
       {profile && (
         <>
           <View style={styles.head}>

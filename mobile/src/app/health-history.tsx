@@ -6,6 +6,7 @@ import { useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 import { AiChip } from "@/components/AiSummary";
 import { Button, Group, Muted, Row, ui } from "@/components/ui";
+import { Skeleton, SkeletonRows } from "@/components/Loading";
 
 type Cited = { name: string; detail: string; report_ids: number[] };
 type History = {
@@ -132,7 +133,7 @@ export default function HealthHistory() {
             </Pressable>
           ) : null,
         }} />
-        {!data && !error && <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />}
+        {!data && !error && <><Skeleton h={120} r={16} /><SkeletonRows count={3} /></>}
         {error && <Text style={ui.error}>{error}</Text>}
 
         {data && !h && (

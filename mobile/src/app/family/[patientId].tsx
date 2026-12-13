@@ -8,6 +8,7 @@ import AccessPanel from "@/components/AccessPanel";
 import RecordTimeline from "@/components/RecordTimeline";
 import SummaryCard from "@/components/SummaryCard";
 import { Button, Card, Chip, Muted, ui } from "@/components/ui";
+import { Skeleton, SkeletonRows } from "@/components/Loading";
 
 type Link = { patient_id: number; patient_name: string | null; relation: string; permissions: string[] };
 type Emergency = Record<string, string | number | null>;
@@ -45,7 +46,7 @@ export default function CaringFor() {
     return (
       <View style={[ui.screen, ui.content]}>
         <Stack.Screen options={{ title }} />
-        <Muted>{error ?? "Loading…"}</Muted>
+        {error ? <Muted>{error}</Muted> : <View style={{ gap: 14 }}><Skeleton w="85%" h={14} /><SkeletonRows count={3} label={false} /></View>}
       </View>
     );
   }

@@ -7,6 +7,7 @@ import { colors, purposeLabel } from "@/lib/theme";
 import AlertsCard from "./AlertsCard";
 import HistoryList from "./HistoryList";
 import { Group, Muted, Row, Segmented, pressFx, ui } from "./ui";
+import { SkeletonCard } from "./Loading";
 
 type Trust = { score: number; rating_avg: number | null; rating_count: number; hospital: string | null };
 type Pending = { id: number; doctor_name: string | null; access_reason: string | null; reason_note: string | null; created_at: string; doctor_trust?: Trust };
@@ -32,6 +33,7 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
   const [active, setActive] = useState<Active[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<Pending | null>(null);
   const [duration, setDuration] = useState<Duration>("1h");
@@ -55,6 +57,7 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
       setError(e.message);
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
   }, [request, q]);
 
@@ -124,7 +127,7 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
         <Segmented options={tabs} value={tab} onChange={setTab} />
         {error && <Text style={ui.error}>{error}</Text>}
 
-        {tab === "requests" && (pending.length === 0 ? (
+        {tab === "requests" && (!loaded && !error ? <><SkeletonCard /><SkeletonCard /></> : pending.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="checkmark-done-circle-outline" size={52} color={colors.ok} />
             <Text style={styles.emptyTitle}>You're all caught up</Text>

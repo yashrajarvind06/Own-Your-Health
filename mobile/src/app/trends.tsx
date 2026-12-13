@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 import { Card, Muted, Segmented, ui } from "@/components/ui";
+import { Skeleton } from "@/components/Loading";
 import { Point, Series, TrendChart } from "@/components/TrendChart";
 
 type Row = { date: string; bp_systolic: number | null; bp_diastolic: number | null; heart_rate: number | null; glucose: number | null; weight: number | null; temperature: string | null };
@@ -67,6 +68,7 @@ export default function Trends() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <Stack.Screen options={{ title: "Health trends" }} />
+      {!loaded && <><Skeleton h={36} r={10} /><Skeleton h={220} r={18} /><Skeleton h={220} r={18} /></>}
       {loaded && !anyData && <Muted>No values found yet. Trends appear when uploaded reports contain BP, sugar, weight, heart rate or temperature.</Muted>}
       {anyData && <Segmented options={[...RANGES]} value={range} onChange={setRange} />}
       {anyData && charts.length === 0 && <Muted>No readings in this period. Try a longer range.</Muted>}

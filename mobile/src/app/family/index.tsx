@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "@/lib/session";
 import { colors, PERMISSIONS } from "@/lib/theme";
 import { Group, Muted, Row, Segmented, ui } from "@/components/ui";
+import { SkeletonRows } from "@/components/Loading";
 
 export type Member = {
   id: number; name: string; relation: string; phone: string; permissions: string[];
@@ -21,6 +22,7 @@ type Dur = (typeof DURATIONS)[number]["key"];
 export default function Family() {
   const { request } = useSession();
   const [members, setMembers] = useState<Member[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [caring, setCaring] = useState<CaringFor[]>([]);
   const [editing, setEditing] = useState<Member | null>(null);
   const [perms, setPerms] = useState<string[]>([]);
@@ -36,6 +38,7 @@ export default function Family() {
     ]);
     setMembers(m);
     setCaring(c);
+    setLoaded(true);
   }, [request]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -67,6 +70,7 @@ export default function Family() {
     <>
       <ScrollView style={ui.screen} contentContainerStyle={[ui.content, { maxWidth: 760 }]}>
         <Stack.Screen options={{ title: "Family & caregivers" }} />
+        {!loaded ? <><SkeletonRows count={2} /><SkeletonRows count={1} /></> : <>
         <Group label="Who can help me" footer="Family members act only within the permissions you choose. Everything they do is recorded in your access history.">
           {members.map((m) => (
             <Row key={m.id} title={`${m.name}${m.is_primary_caregiver ? " · Primary" : ""}`} onPress={() => openEdit(m)}
@@ -85,6 +89,7 @@ export default function Family() {
               onPress={() => router.push({ pathname: "/family/[patientId]", params: { patientId: String(c.patient_id) } })} />
           ))}
         </Group>
+        </>}
       </ScrollView>
 
       <Modal visible={!!editing} transparent animationType="slide" onRequestClose={() => setEditing(null)}>
