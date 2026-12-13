@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Image, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
-import { Stack } from "expo-router";
+import { router, Stack, useFocusEffect } from "expo-router";
 import { File, Paths } from "expo-file-system";
 import { useSession } from "@/lib/session";
 import { API_BASE } from "@/lib/api";
@@ -61,14 +61,13 @@ export default function EmergencyCard() {
       setProfile(p.exists ? p : null);
       setOffline(false);
       if (p.exists) await cache.save(p).catch(() => {});
-      if (!p.exists) setEditing(true);
     } catch {
       setProfile(await cache.load().catch(() => null));
       setOffline(true);
     }
   }, [token, request]);
 
-  useEffect(() => { load(); }, [load]);
+  useFocusEffect(useCallback(() => { load(); }, [load])); // reload after the health profile is filled in
 
   const save = async () => {
     setError(null);
@@ -211,7 +210,12 @@ export default function EmergencyCard() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={[ui.content, { maxWidth: 560 }]}>
       <Stack.Screen options={{ title: "Emergency card" }} />
-      {!profile ? (
+      {!profile && !offline ? (
+        <>
+          <Locked missing={["Blood group", "Emergency contact"]} />
+          <NearbyHelp />
+        </>
+      ) : !profile ? (
         <>
           <NearbyHelp />
           <Muted>No emergency card saved on this phone yet. Sign in once with internet to download it.</Muted>
@@ -247,7 +251,7 @@ export default function EmergencyCard() {
             <View style={styles.allergyStrip} accessibilityRole={allergies.length ? "alert" : undefined}>
               <Ionicons name={allergies.length ? "warning" : "checkmark-circle"} size={18} color="#fff" />
               <Text style={styles.allergyText} numberOfLines={2}>
-                {allergies.length ? <>ALLERGIC TO  <Text style={{ fontWeight: "900" }}>{allergies.join("  ·  ")}</Text></> : "No known allergies"}
+                {allergies.length ? <>ALLERGIC TO  <Text style={{ fontWeight: "900" }}>{allergies.join("  ·  ")}</Text></> : profile.ready ? "No known allergies" : "Allergies not added yet"}
               </Text>
             </View>
           </LinearGradient>
@@ -282,7 +286,11 @@ export default function EmergencyCard() {
             </View>
           )}
 
-          {profile.card_token && (
+          {!profile.ready && !offline && (
+            <Locked missing={[!profile.blood_group && "Blood group", !hasContactNumber(profile.emergency_contact) && "Emergency contact"].filter(Boolean) as string[]} />
+          )}
+
+          {profile.ready && profile.card_token && (
             <View style={styles.qrCard}>
               <Text style={styles.qrTitle}>Scan in an emergency</Text>
               <View style={styles.qrFrame}>
@@ -300,6 +308,21 @@ export default function EmergencyCard() {
   );
 }
 
+/** Shown instead of the QR until the health profile has what a responder needs most. */
+function Locked({ missing }: { missing: string[] }) {
+  return (
+    <View style={styles.qrCard}>
+      <View style={styles.lockIcon}><Ionicons name="lock-closed" size={24} color="#c62828" /></View>
+      <Text style={styles.qrTitle}>Fill your health profile to get your QR</Text>
+      <Text style={styles.qrText}>Your emergency QR is created as soon as your health profile has a blood group and an emergency contact.</Text>
+      {missing.length > 0 && <Text style={styles.missing}>Still needed: {missing.join(" · ")}</Text>}
+      <View style={{ alignSelf: "stretch" }}><Button label="Fill health profile" onPress={() => router.push("/complete-profile")} /></View>
+    </View>
+  );
+}
+
+// Same rule as the backend's card_ready: a number a responder can actually call
+const hasContactNumber = (s?: string | null) => (s ?? "").replace(/\D/g, "").length >= 10;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const split = (s?: string | null) => (s ?? "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
 /** A real past date in YYYY-MM-DD, else null (rejects 2000-02-30, which Date would quietly roll over). */
@@ -355,7 +378,9 @@ const styles = StyleSheet.create({
   sectionTitle: { color: colors.text, fontSize: 16, fontWeight: "800" },
   callBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.ok, alignItems: "center", justifyContent: "center" },
   qrCard: { alignItems: "center", gap: 12, backgroundColor: colors.card, borderRadius: 22, padding: 20, ...soft },
-  qrTitle: { color: colors.text, fontSize: 19, fontWeight: "800" },
+  qrTitle: { color: colors.text, fontSize: 19, fontWeight: "800", textAlign: "center" },
+  lockIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: "#fdecea", alignItems: "center", justifyContent: "center" },
+  missing: { color: "#c62828", fontSize: 14, fontWeight: "700", textAlign: "center" },
   qrFrame: { padding: 10, borderRadius: 18, borderWidth: 3, borderColor: "#f4c7c3" },
   qr: { width: 200, height: 200 },
   qrText: { color: colors.muted, fontSize: 14, lineHeight: 19, textAlign: "center", maxWidth: 300 },

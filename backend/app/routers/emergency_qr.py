@@ -1,7 +1,6 @@
 import io
 import os
 import re
-import secrets
 from datetime import date
 from html import escape
 from typing import Optional
@@ -14,7 +13,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import require_role
-from app.models import EmergencyQRProfile, User
+from app.models import EmergencyQRProfile, PatientProfile, User
+from app.services.health_profile import SHARED, card_ready, ensure_card_token, sync_to_card, sync_to_health
 
 router = APIRouter()
 
@@ -53,12 +53,6 @@ def _ecard_url(card_token: str) -> str:
     return f"{base}/api/emergency-qr/card/{card_token}"
 
 
-def _ensure_card_token(profile: EmergencyQRProfile) -> str:
-    if not profile.card_token:
-        profile.card_token = secrets.token_urlsafe(24)
-    return profile.card_token
-
-
 @router.post("/save")
 def save_emergency_qr_profile(
     payload: EmergencyQRSaveRequest,
@@ -89,11 +83,14 @@ def save_emergency_qr_profile(
     profile.pregnancy_status = payload.pregnancy_status
     if "photo" in payload.model_fields_set:  # older clients don't send it; leave their photo alone
         profile.photo = payload.photo
-    _ensure_card_token(profile)
+    ready = card_ready(profile.blood_group, profile.emergency_contact)
+    if ready:  # the QR only exists once blood group and an emergency contact are filled in
+        ensure_card_token(profile)
+    sync_to_health(db, profile)  # same details in the health profile
 
     db.commit()
     db.refresh(profile)
-    return {"patient_id": user.id, "card_token": profile.card_token, "message": "Saved successfully"}
+    return {"patient_id": user.id, "card_token": profile.card_token if ready else None, "ready": ready, "message": "Saved successfully"}
 
 
 @router.get("/me")
@@ -106,15 +103,22 @@ def get_my_qr_profile(
     ).first()
 
     if not profile:
-        return {"exists": False}
-    if not profile.card_token:  # profiles saved before card tokens existed
-        _ensure_card_token(profile)
+        # Someone who only filled the health profile still gets a card built from it
+        hp = db.query(PatientProfile).filter(PatientProfile.user_id == user.id).first()
+        if not hp or not any(getattr(hp, f) for f in SHARED):
+            return {"exists": False, "ready": False}
+        profile = sync_to_card(db, user, {f: getattr(hp, f) for f in SHARED})
+        db.commit()
+    ready = card_ready(profile.blood_group, profile.emergency_contact)
+    if ready and not profile.card_token:  # profiles saved before card tokens existed
+        ensure_card_token(profile)
         db.commit()
 
     return {
         "exists": True,
+        "ready": ready,
         "patient_id": user.id,
-        "card_token": profile.card_token,
+        "card_token": profile.card_token if ready else None,
         "name": profile.name,
         "phone": profile.phone,
         "emergency_contact": profile.emergency_contact,
@@ -185,295 +189,174 @@ def _age_from(dob: Optional[str]) -> Optional[int]:
 PREGNANCY_LABELS = {"pregnant": "Pregnant", "not_pregnant": "Not pregnant", "unknown": "Not sure"}
 
 
-def _row(label: str, value: Optional[str]) -> str:
-    shown = _safe(value)
-    if not shown:
-        shown = "<span style='color:#94a3b8;font-style:italic;'>Not specified</span>"
-    return f"""
-    <div class="row">
-      <div class="label">{label}</div>
-      <div class="value">{shown}</div>
-    </div>
-    """
+def _icon(path: str, size: int = 18, color: str = "currentColor") -> str:
+    return f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="{color}" aria-hidden="true">{path}</svg>'
+
+
+# Simple stand-ins for the Ionicons the app's card uses, so the scanned page looks like the in-app card
+_I = {
+    "pulse": '<path d="M3 13h4l2-6 4 12 2-6h6v-2h-4.6L14 5.5 10 17 8.4 11H3z"/>',
+    "water": '<path d="M12 2.5S5 10.2 5 14.5a7 7 0 0 0 14 0C19 10.2 12 2.5 12 2.5z"/>',
+    "warning": '<path d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/>',
+    "check": '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 14.4-4.2-4.2 1.4-1.4 2.8 2.8 6.8-6.8 1.4 1.4z"/>',
+    "woman": '<circle cx="12" cy="4.5" r="2.5"/><path d="M9 8h6l2.5 8h-3v6h-5v-6h-3z"/>',
+    "medkit": '<path d="M9 3h6v3h5a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5zm2 3h2V5h-2zm0 4v2.5H8.5v2H11V17h2v-2.5h2.5v-2H13V10z"/>',
+    "bandage": '<path d="m14.6 2.6 6.8 6.8a2 2 0 0 1 0 2.8l-9.2 9.2a2 2 0 0 1-2.8 0l-6.8-6.8a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0zM10 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm4 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/>',
+    "heart": '<path d="M12 21s-8-5.2-8-11.2A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8C20 15.8 12 21 12 21z"/>',
+    "people": '<circle cx="8.5" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.8"/><path d="M1.5 20c0-4 3-6.5 7-6.5s7 2.5 7 6.5zm15 0c0-2.2-.8-4-2.1-5.3A6 6 0 0 1 17 14c3.2 0 5.5 2 5.5 6z"/>',
+    "call": '<path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/>',
+    "alert": '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2zm0-4h-2V7h2z"/>',
+    "business": '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4h2a2 2 0 0 1 2 2v10h-6v-4h-4v4zm4-13h2V6H8zm4 0h2V6h-2zm-4 4h2v-2H8zm4 0h2v-2h-2z"/>',
+}
+
+
+def _split_contact(text: Optional[str]) -> tuple[str, str, str]:
+    """'Meena Sharma (Mother) 9123456780' -> name, relation, phone. Same rules as the app's splitContact."""
+    s = text or ""
+    digits = re.sub(r"\D", "", s)
+    rel = re.search(r"\(([^)]*)\)", s)
+    name = re.sub(r"\([^)]*\)", "", s)
+    name = re.sub(r"\+?\d[\d\s-]{8,}\d", "", name)
+    name = re.sub(r"\s+", " ", re.sub(r"[·,|-]+", " ", name)).strip()
+    return name, (rel.group(1).strip() if rel else ""), (digits[-10:] if len(digits) >= 10 else "")
 
 
 def _build_ecard_html(profile: EmergencyQRProfile) -> str:
-    name = _safe(profile.name) or "Unknown Patient"
-    phone = _safe(profile.phone) or "N/A"
-    donor = "Yes" if (profile.organ_donor_status or "").lower() == "yes" else "No"
-    if donor == "Yes" and _safe(profile.organ_donor_details):
-        donor = f"Yes - {_safe(profile.organ_donor_details)}"
-
+    """The page a responder sees after scanning. Mirrors the in-app emergency card (mobile/src/app/emergency.tsx)."""
+    name = _safe(profile.name) or "Unknown patient"
     age = _age_from(profile.date_of_birth)  # from the birth date first: a stored age goes stale every birthday
     if age is None:
         age = profile.age
-    demographics = "".join(
-        [
-            _row("Date of Birth", profile.date_of_birth),
-            _row("Age", str(age) if age is not None else None),
-            _row("Gender", (profile.gender or "").capitalize() or None),
-            # only asked of women, so it isn't shown as "Not specified" for everyone else
-            _row("Pregnancy Status", PREGNANCY_LABELS.get(profile.pregnancy_status or "", profile.pregnancy_status))
-            if (profile.gender or "").lower() == "female" else "",
-        ]
-    )
-    # lets a paramedic match the card to the person; re-checked so only a validated image is inlined
-    photo = (
-        f'<img class="photo" src="{profile.photo}" alt="Photo of {name}" />'
-        if profile.photo and PHOTO_PREFIX.match(profile.photo) else ""
-    )
-    allergies = _safe(profile.allergies)
-    # Allergies are what a paramedic must see first, so they sit above everything else
-    allergy_alert = f'<div class="alert"><div class="eyebrow">&#9888; Allergies</div><div class="alert-value">{allergies}</div></div>' if allergies else ""
+    gender = (profile.gender or "").strip()
+    try:
+        born = date.fromisoformat((profile.date_of_birth or "").strip()).strftime("%d %b %Y").lstrip("0")
+    except ValueError:
+        born = ""
+    who = " · ".join(x for x in (f"{age} yrs" if age is not None else "", escape(gender.capitalize()), born) if x)
+    blood = _safe(profile.blood_group) or "?"
+    # lets a responder match the card to the person; re-checked so only a validated image is inlined
+    photo = f'<img class="photo" src="{profile.photo}" alt="Photo of {name}" />' if profile.photo and PHOTO_PREFIX.match(profile.photo) else ""
 
-    summary = "".join(
-        [
-            _row("Blood Group", profile.blood_group),
-            _row("Emergency Contact", profile.emergency_contact),
-            _row("Current Medications", profile.medications),
-            _row("Chronic Conditions", profile.chronic_conditions),
-            _row("Past Surgeries", profile.surgeries),
-            _row("Allergies", profile.allergies),
-            _row("Organ Donor", donor),
-        ]
-    )
+    allergies = [escape(a.strip()) for a in re.split(r"[,;\n]", profile.allergies or "") if a.strip()]
+    allergy = (f'<div class="strip" role="alert">{_icon(_I["warning"])}<span>ALLERGIC TO&nbsp; <b>{"&nbsp; · &nbsp;".join(allergies)}</b></span></div>'
+               if allergies else f'<div class="strip">{_icon(_I["check"])}<span>No known allergies</span></div>')
+
+    pregnancy = PREGNANCY_LABELS.get(profile.pregnancy_status or "", _safe(profile.pregnancy_status)) if gender.lower() == "female" else ""
+    donor = "Registered donor" if (profile.organ_donor_status or "").lower() == "yes" else ""
+    rows = "".join(
+        f'<div class="row"><div class="ri" style="background:{tint};color:{color}">{_icon(_I[icon])}</div>'
+        f'<div><div class="small">{label}</div><div class="val">{value}</div></div></div>'
+        for icon, tint, color, label, value in (
+            ("woman", "#fce4ec", "#ad1457", "PREGNANCY", pregnancy),
+            ("pulse", "#e8f0fe", "#1a73e8", "CONDITIONS", _safe(profile.chronic_conditions)),
+            ("medkit", "#e6f4ea", "#188038", "MEDICINES", _safe(profile.medications)),
+            ("bandage", "#f3efff", "#6d28d9", "PAST SURGERIES", _safe(profile.surgeries)),
+            ("heart", "#fdecea", "#c62828", "ORGAN DONOR", donor),
+        ) if value)
+    rows_block = f'<div class="card list">{rows}</div>' if rows else ""
+
+    c_name, c_rel, c_phone = _split_contact(profile.emergency_contact)
+    contact = ""
+    if _safe(profile.emergency_contact):
+        shown = escape(c_name) if c_name else _safe(profile.emergency_contact)
+        rel = f'<span class="rel">&nbsp; {escape(c_rel)}</span>' if c_rel else ""
+        number = f'<div class="phone">{c_phone[:5]} {c_phone[5:]}</div>' if c_phone and c_name else ""
+        call = f'<a class="call" href="tel:{c_phone}" aria-label="Call emergency contact">{_icon(_I["call"], 20, "#fff")}</a>' if c_phone else ""
+        contact = (f'<div class="card contact"><div class="ri" style="background:#fdecea;color:#c62828">{_icon(_I["people"], 20)}</div>'
+                   f'<div class="grow"><div class="small">EMERGENCY CONTACT</div><div class="val">{shown}{rel}</div>{number}</div>{call}</div>')
+
+    maps = "https://www.google.com/maps/search/?api=1&query="
+    updated = profile.updated_at.strftime("%d %b %Y").lstrip("0") if profile.updated_at else ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Emergency Health Card - {name}</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#b71c1c" />
+  <title>Emergency medical ID: {name}</title>
   <style>
     * {{ box-sizing: border-box; }}
-    body {{
-      margin: 0;
-      min-height: 100vh;
-      font-family: 'Segoe UI', sans-serif;
-      background:
-        radial-gradient(circle at top left, rgba(253, 186, 116, .28), transparent 26%),
-        radial-gradient(circle at top right, rgba(248, 113, 113, .22), transparent 22%),
-        linear-gradient(180deg, #fff7ed 0%, #fff 62%);
-      color: #111827;
-      padding: 18px;
-    }}
-    .card {{
-      max-width: 640px;
-      margin: 0 auto;
-      background: rgba(255,255,255,.95);
-      border: 1px solid rgba(251, 146, 60, .18);
-      border-radius: 28px;
-      overflow: hidden;
-      box-shadow: 0 28px 60px rgba(127, 29, 29, .16);
-    }}
-    .hero {{
-      padding: 28px;
-      color: white;
-      background: linear-gradient(135deg, #7f1d1d 0%, #b91c1c 48%, #ea580c 100%);
-      position: relative;
-    }}
-    .hero::after {{
-      content: "";
-      position: absolute;
-      right: -40px;
-      bottom: -70px;
-      width: 220px;
-      height: 220px;
-      background: radial-gradient(circle, rgba(255,255,255,.15), transparent 65%);
-    }}
-    .tag {{
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 14px;
-      border-radius: 999px;
-      background: rgba(255,255,255,.14);
-      border: 1px solid rgba(255,255,255,.18);
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 1.4px;
-      text-transform: uppercase;
-    }}
-    .pulse {{
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background: #fde68a;
-      box-shadow: 0 0 0 0 rgba(253,230,138,.8);
-      animation: pulse 1.6s infinite;
-    }}
-    @keyframes pulse {{
-      0% {{ box-shadow: 0 0 0 0 rgba(253,230,138,.8); }}
-      70% {{ box-shadow: 0 0 0 12px rgba(253,230,138,0); }}
-      100% {{ box-shadow: 0 0 0 0 rgba(253,230,138,0); }}
-    }}
-    .title {{
-      margin: 18px 0 6px;
-      font-size: 34px;
-      line-height: 1;
-      font-weight: 800;
-      letter-spacing: -.8px;
-      max-width: 80%;
-    }}
-    .hero-meta {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 16px;
-    }}
-    .photo {{
-      position: absolute;
-      top: 24px;
-      right: 24px;
-      z-index: 1;
-      width: 96px;
-      height: 96px;
-      border-radius: 20px;
-      object-fit: cover;
-      border: 3px solid rgba(255,255,255,.85);
-      background: white;
-    }}
-    .pill {{
-      display: inline-flex;
-      align-items: center;
-      padding: 10px 14px;
-      border-radius: 999px;
-      background: rgba(255,255,255,.12);
-      border: 1px solid rgba(255,255,255,.16);
-      font-size: 13px;
-      font-weight: 600;
-    }}
-    .body {{ padding: 24px; }}
-    .hero-grid {{
-      display: grid;
-      grid-template-columns: 1.1fr .9fr;
-      gap: 16px;
-      margin-bottom: 16px;
-    }}
-    .panel {{
-      border-radius: 20px;
-      padding: 18px;
-      border: 1px solid #fed7aa;
-      background: linear-gradient(180deg, #fff, #fffaf5);
-    }}
-    .priority {{
-      background: linear-gradient(180deg, #7f1d1d, #991b1b);
-      border: none;
-      color: white;
-    }}
-    .eyebrow {{
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 1.5px;
-      font-weight: 700;
-      opacity: .8;
-    }}
-    .critical {{
-      margin-top: 12px;
-      font-size: 40px;
-      line-height: 1;
-      font-weight: 900;
-      letter-spacing: -1px;
-    }}
-    .subtle {{
-      margin-top: 12px;
-      font-size: 12px;
-      line-height: 1.55;
-      color: rgba(255,255,255,.82);
-    }}
-    .alert {{
-      border-radius: 20px;
-      padding: 16px 18px;
-      margin-bottom: 16px;
-      background: #b91c1c;
-      color: white;
-    }}
-    .alert-value {{
-      margin-top: 6px;
-      font-size: 22px;
-      font-weight: 800;
-      line-height: 1.3;
-    }}
-    .section {{
-      border-radius: 20px;
-      padding: 18px;
-      background: white;
-      border: 1px solid #fed7aa;
-    }}
-    .section-title {{
-      color: #b45309;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 1.5px;
-      font-weight: 800;
-      margin-bottom: 14px;
-    }}
-    .row {{
-      padding: 12px 0;
-      border-bottom: 1px solid #ffedd5;
-    }}
-    .row:last-child {{ border-bottom: none; }}
-    .label {{
-      color: #9a3412;
-      font-size: 10px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 1.4px;
-      margin-bottom: 5px;
-    }}
-    .value {{
-      color: #111827;
-      font-size: 15px;
-      line-height: 1.5;
-      font-weight: 600;
-      white-space: pre-line;
-    }}
-    .footer {{
-      padding: 14px 24px 18px;
-      text-align: center;
-      color: #9ca3af;
-      font-size: 11px;
-      border-top: 1px solid #ffedd5;
-      background: #fffaf5;
-    }}
-    @media (max-width: 640px) {{
-      .title {{ max-width: 100%; font-size: 28px; }}
-      .hero-grid {{ grid-template-columns: 1fr; }}
-      .photo {{ position: static; display: block; margin-bottom: 14px; }}
-    }}
+    body {{ margin: 0; background: #f4f8fd; color: #1f2a44; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }}
+    .wrap {{ max-width: 560px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }}
+    .id {{ position: relative; overflow: hidden; border-radius: 24px; padding: 20px 20px 16px; display: grid; gap: 18px; color: #fff;
+           background: linear-gradient(135deg, #7f1414, #b71c1c 55%, #d93a2f); box-shadow: 0 12px 22px rgba(127,20,20,.35); }}
+    .ring1 {{ position: absolute; right: -80px; top: -80px; width: 260px; height: 260px; border-radius: 50%; border: 34px solid rgba(255,255,255,.07); }}
+    .ring2 {{ position: absolute; left: -60px; bottom: -110px; width: 220px; height: 220px; border-radius: 50%; background: rgba(0,0,0,.12); }}
+    .top, .mid, .strip, .row, .contact {{ position: relative; display: flex; align-items: center; }}
+    .top {{ justify-content: space-between; gap: 8px; }}
+    .brand {{ display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 900; letter-spacing: 1.3px; }}
+    .mark {{ width: 24px; height: 24px; border-radius: 7px; background: #fff; color: #b71c1c; display: grid; place-items: center; }}
+    .pill {{ font-size: 12px; font-weight: 700; background: rgba(0,0,0,.22); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }}
+    .mid {{ gap: 14px; }}
+    .photo {{ width: 76px; height: 76px; border-radius: 50%; object-fit: cover; border: 3px solid rgba(255,255,255,.85); flex: none; }}
+    .grow {{ flex: 1; min-width: 0; }}
+    .name {{ font-size: 30px; font-weight: 800; letter-spacing: -.5px; line-height: 1.1; overflow-wrap: anywhere; }}
+    .who {{ color: #ffd8d4; font-size: 14px; font-weight: 600; margin-top: 6px; }}
+    .drop {{ width: 94px; height: 94px; border-radius: 50%; background: #fff; color: #b71c1c; flex: none; display: flex; flex-direction: column;
+             align-items: center; justify-content: center; border: 4px solid rgba(255,255,255,.45); background-clip: padding-box; }}
+    .drop b {{ font-size: 30px; font-weight: 900; line-height: 32px; }}
+    .drop span {{ font-size: 10px; font-weight: 900; letter-spacing: 1.4px; }}
+    .strip {{ gap: 10px; background: rgba(0,0,0,.25); border-radius: 14px; padding: 11px 14px; font-size: 14px; font-weight: 700; letter-spacing: .4px; }}
+    .strip svg {{ flex: none; }}
+    .strip b {{ font-weight: 900; }}
+    .card {{ background: #fff; border-radius: 20px; box-shadow: 0 6px 14px rgba(31,42,68,.07); }}
+    .list {{ padding: 0 16px; }}
+    .row {{ gap: 14px; padding: 14px 0; }}
+    .row + .row {{ border-top: 1px solid #d5dbe5; }}
+    .ri {{ width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: none; }}
+    .small {{ color: #5b6478; font-size: 11px; font-weight: 800; letter-spacing: 1px; }}
+    .val {{ font-size: 16px; font-weight: 700; line-height: 21px; margin-top: 2px; }}
+    .rel, .phone {{ color: #5b6478; font-size: 14px; font-weight: 600; }}
+    .phone {{ letter-spacing: .3px; margin-top: 2px; }}
+    .contact {{ gap: 14px; padding: 16px; }}
+    .call {{ width: 48px; height: 48px; border-radius: 50%; background: #188038; display: grid; place-items: center; flex: none; }}
+    .help {{ padding: 16px; display: grid; gap: 12px; }}
+    .help h2 {{ margin: 0; font-size: 16px; font-weight: 700; }}
+    .btns {{ display: flex; gap: 8px; }}
+    .btn {{ flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; min-height: 48px; border-radius: 12px;
+            border: 1px solid #dfe6f0; background: #fff; color: #1f2a44; font-size: 13px; font-weight: 600; text-decoration: none; }}
+    .btn.red {{ flex-direction: row; justify-content: center; gap: 6px; background: #d93025; border-color: #d93025; color: #fff; font-size: 15px; font-weight: 700; }}
+    .btn svg {{ color: #1a73e8; }}
+    .btn.red svg {{ color: #fff; }}
+    a:active {{ opacity: .8; }}
+    a:focus-visible {{ outline: 3px solid #1f2a44; outline-offset: 2px; }}
+    .foot {{ color: #5b6478; font-size: 13px; text-align: center; line-height: 1.5; padding: 4px 8px 12px; }}
+    @media (max-width: 380px) {{ .name {{ font-size: 24px; }} .drop {{ width: 80px; height: 80px; }} .photo {{ width: 60px; height: 60px; }} }}
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="hero">
-      {photo}
-      <div class="tag"><span class="pulse"></span>Emergency Health Card</div>
-      <div class="title">{name}</div>
-      <div class="hero-meta">
-        <div class="pill">Phone: {phone}</div>
-        <div class="pill">Emergency Contact: {_safe(profile.emergency_contact) or 'Not listed'}</div>
+  <main class="wrap">
+    <section class="id" aria-label="Emergency medical ID">
+      <div class="ring1"></div><div class="ring2"></div>
+      <div class="top">
+        <div class="brand"><span class="mark">{_icon(_I["pulse"], 14)}</span>EMERGENCY MEDICAL ID</div>
+        {f'<span class="pill">Updated {updated}</span>' if updated else ''}
       </div>
-    </div>
-    <div class="body">
-      {allergy_alert}
-      <div class="hero-grid">
-        <div class="panel priority">
-          <div class="eyebrow">Primary Clinical Marker</div>
-          <div class="critical">{_safe(profile.blood_group) or 'N/A'}</div>
-          <div class="subtle">This card is designed for emergency triage. Verify history with the patient or emergency contact when possible.</div>
-        </div>
-        <div class="panel">
-          <div class="section-title">Demographics</div>
-          {demographics}
-        </div>
+      <div class="mid">
+        {photo}
+        <div class="grow"><h1 class="name" style="margin:0">{name}</h1>{f'<div class="who">{who}</div>' if who else ''}</div>
+        <div class="drop" aria-label="Blood group {blood}">{_icon(_I["water"], 15)}<b>{blood}</b><span>BLOOD</span></div>
       </div>
-      <div class="section">
-        <div class="section-title">Clinical Summary</div>
-        {summary}
+      {allergy}
+    </section>
+    {rows_block}
+    {contact}
+    <section class="card help">
+      <h2>Get help now</h2>
+      <div class="btns">
+        <a class="btn red" href="tel:108">{_icon(_I["call"], 20)}Ambulance 108</a>
+        <a class="btn red" href="tel:112">{_icon(_I["alert"], 20)}Emergency 112</a>
       </div>
-    </div>
-    <div class="footer">OwnYourHealth Emergency Card · The same QR always resolves to the latest saved profile</div>
-  </div>
+      <div class="btns">
+        <a class="btn" href="{maps}hospital%20near%20me" target="_blank" rel="noopener">{_icon(_I["business"], 20)}Hospitals</a>
+        <a class="btn" href="{maps}blood%20bank%20near%20me" target="_blank" rel="noopener">{_icon(_I["water"], 20)}Blood banks</a>
+        <a class="btn" href="{maps}pharmacy%20near%20me" target="_blank" rel="noopener">{_icon(_I["medkit"], 20)}Pharmacies</a>
+      </div>
+    </section>
+    <p class="foot">Check the photo matches the person before acting on this card.<br />OwnYourHealth emergency card · always the patient's latest details</p>
+  </main>
 </body>
 </html>"""
 

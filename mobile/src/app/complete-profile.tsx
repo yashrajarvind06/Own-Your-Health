@@ -50,6 +50,7 @@ export default function CompleteProfile() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: "Complete your profile" }} />
       <Text style={styles.sub}>Helps doctors in an emergency. Takes a minute, and you can change it any time.</Text>
+      <Text style={styles.note}>Your blood group and an emergency contact create your emergency QR card. Everything here also appears on that card.</Text>
       <Text style={styles.label}>Blood group</Text>
       <View style={styles.chips}>
         {BLOOD.map((b) => <Chip key={b} label={b} on={p.blood_group === b} onPress={() => setP({ ...p, blood_group: p.blood_group === b ? null : b })} />)}
@@ -83,6 +84,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   form: { padding: 24, gap: 8, width: "100%", maxWidth: 480, alignSelf: "center" },
   sub: { fontSize: 15, color: colors.muted, marginBottom: 6 },
+  note: { fontSize: 14, color: colors.text, backgroundColor: colors.primarySoft, borderRadius: 12, padding: 12, marginBottom: 6 },
   section: { fontSize: 16, fontWeight: "800", color: colors.text, marginTop: 14 },
   label: { fontSize: 13, fontWeight: "600", color: colors.muted, marginTop: 8, marginLeft: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
