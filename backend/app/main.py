@@ -120,6 +120,7 @@ def create_app() -> FastAPI:
                 conn.execute(text("ALTER TABLE emergency_qr_profiles ADD COLUMN IF NOT EXISTS organ_donor_details TEXT"))
                 conn.execute(text("ALTER TABLE emergency_qr_profiles ADD COLUMN IF NOT EXISTS pregnancy_status VARCHAR(50)"))
                 conn.execute(text("ALTER TABLE emergency_qr_profiles ADD COLUMN IF NOT EXISTS card_token VARCHAR(64)"))
+                conn.execute(text("ALTER TABLE emergency_qr_profiles ADD COLUMN IF NOT EXISTS photo TEXT"))
                 conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_emergency_card_token ON emergency_qr_profiles (card_token)"))
                 conn.commit()
                 print("SUCCESS: schema migrations applied.")

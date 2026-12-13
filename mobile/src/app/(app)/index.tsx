@@ -8,7 +8,7 @@ import { useSession } from "@/lib/session";
 import { colors, purposeLabel } from "@/lib/theme";
 import { AlertBanner, LiveAccess, NotificationsSheet, type AlertItem, type LiveSession } from "@/components/HomeLive";
 import SummaryCard, { type Summary } from "@/components/SummaryCard";
-import { Muted, ui, WIDE } from "@/components/ui";
+import { Muted, pressFx, ui, WIDE } from "@/components/ui";
 import CoachMarks, { type CoachStep } from "@/components/CoachMarks";
 
 type ViewRef = ComponentRef<typeof View>;
@@ -56,7 +56,9 @@ function SectionHead({ title, action, onPress }: { title: string; action?: strin
 
 /** "Book Appointment" in the reference becomes the doctor-scan QR (it expires, so it's made on demand).
  *  While a doctor has access, the whole card switches to who is viewing and what they can see. */
-function QrCard({ onOpen, live }: { onOpen: () => void; live: LiveSession[] }) {
+type Qr = { png: string; until: number };
+
+function QrCard({ onOpen, live, png }: { onOpen: () => void; live: LiveSession[]; png: string | null }) {
   return (
     <LinearGradient colors={["#0b57d0", "#1a73e8"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
       <View style={styles.heroBlob} />
@@ -65,13 +67,13 @@ function QrCard({ onOpen, live }: { onOpen: () => void; live: LiveSession[] }) {
       <View style={{ flex: 1, gap: 6 }}>
         <Text style={styles.heroTitle}>My Health QR</Text>
         <Text style={styles.heroText}>Show it to your doctor. You approve what they see.</Text>
-        <Pressable style={styles.heroBtn} onPress={onOpen} accessibilityRole="button">
-          <Text style={styles.heroBtnText}>Generate QR</Text>
+        <Pressable style={({ pressed }) => [styles.heroBtn, ...pressFx(pressed)]} onPress={onOpen} accessibilityRole="button">
+          <Text style={styles.heroBtnText}>{png ? "Show larger" : "Generate QR"}</Text>
           <Ionicons name="arrow-forward" size={16} color={colors.primary} />
         </Pressable>
       </View>
-      <Pressable style={styles.heroQr} onPress={onOpen} accessibilityLabel="Generate my QR code">
-        <Ionicons name="qr-code" size={52} color={colors.primary} />
+      <Pressable style={({ pressed }) => [styles.heroQr, ...pressFx(pressed)]} onPress={onOpen} accessibilityLabel={png ? "My QR code, tap to enlarge" : "Generate my QR code"}>
+        {png ? <Image source={{ uri: `data:image/png;base64,${png}` }} style={styles.heroQrImg} /> : <Ionicons name="qr-code" size={52} color={colors.primary} />}
       </Pressable>
       </View>
       )}
@@ -79,9 +81,9 @@ function QrCard({ onOpen, live }: { onOpen: () => void; live: LiveSession[] }) {
   );
 }
 
-function QrSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+/** The code lives in Home, so it stays on the blue card after this sheet closes. */
+function QrSheet({ visible, onClose, qr, setQr }: { visible: boolean; onClose: () => void; qr: Qr | null; setQr: (q: Qr | null) => void }) {
   const { request } = useSession();
-  const [qr, setQr] = useState<{ png: string; until: number } | null>(null);
   const [left, setLeft] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,9 +96,10 @@ function QrSheet({ visible, onClose }: { visible: boolean; onClose: () => void }
     } catch (e: any) {
       setError(`Couldn't create your QR: ${e.message}`);
     }
-  }, [request]);
+  }, [request, setQr]);
 
-  useEffect(() => { if (visible) generate(); }, [visible, generate]); // a fresh code every time the sheet opens
+  // Reuse the code on the card while it's valid; make a new one only when there is none or it expired
+  useEffect(() => { if (visible && !(qr && qr.until > Date.now())) generate(); }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!qr) return;
@@ -127,8 +130,8 @@ function QrSheet({ visible, onClose }: { visible: boolean; onClose: () => void }
             <Muted>Creating your code…</Muted>
           )}
         </View>
-        {qr && left > 0 && <Text style={styles.timer}>Valid for {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} · new code each time</Text>}
-        <Pressable style={styles.done} onPress={onClose} accessibilityRole="button"><Text style={styles.doneText}>Done</Text></Pressable>
+        {qr && left > 0 && <Text style={styles.timer}>Valid for {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} · stays on your card until then</Text>}
+        <Pressable style={({ pressed }) => [styles.done, ...pressFx(pressed)]} onPress={onClose} accessibilityRole="button"><Text style={styles.doneText}>Done</Text></Pressable>
       </View>
     </Modal>
   );
@@ -151,6 +154,14 @@ export default function Home() {
   const [allServices, setAllServices] = useState(false);
   const [fullSnapshot, setFullSnapshot] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [qr, setQr] = useState<Qr | null>(null);
+  const [, rerender] = useState(0);
+  useEffect(() => { // redraw the card when the code expires, so it goes back to the Generate icon
+    if (!qr) return;
+    const t = setTimeout(() => rerender((n) => n + 1), Math.max(0, qr.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [qr]);
+  const qrPng = qr && qr.until > Date.now() ? qr.png : null;
   const [missing, setMissing] = useState<string[]>([]);
   // Once per account: Home tips for a new user; the server remembers when they're done.
   // The full tour is only opened by choice, from Profile.
@@ -220,7 +231,7 @@ export default function Home() {
           <Text style={styles.big}>Take care of{"\n"}your <Text style={{ color: colors.primary }}>health.</Text></Text>
         </View>
         <View style={{ alignItems: "flex-end", gap: 10 }}>
-          <Pressable ref={bellRef} style={styles.bell} onPress={openNotifications} accessibilityRole="button"
+          <Pressable ref={bellRef} style={({ pressed }) => [styles.bell, ...pressFx(pressed)]} onPress={openNotifications} accessibilityRole="button"
             accessibilityLabel={attention ? `Notifications, ${attention} new` : "Notifications"}>
             <Ionicons name={attention ? "notifications" : "notifications-outline"} size={20} color={attention ? colors.primary : colors.text} />
             {attention > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{attention > 9 ? "9+" : attention}</Text></View>}
@@ -230,7 +241,7 @@ export default function Home() {
           </LinearGradient>
         </View>
       </View>
-      <Pressable ref={askRef} style={styles.search} onPress={() => router.push("/assistant")} accessibilityRole="search">
+      <Pressable ref={askRef} style={({ pressed }) => [styles.search, ...pressFx(pressed)]} onPress={() => router.push("/assistant")} accessibilityRole="search">
         <Ionicons name="search" size={18} color="#6e7891" />
         <Text style={styles.searchText}>Ask about your records…</Text>
         <View style={styles.searchBadge}><Ionicons name="sparkles" size={16} color={colors.primary} /></View>
@@ -242,7 +253,7 @@ export default function Home() {
     <View style={{ gap: 4 }}>
       {header}
       {missing.length > 0 && (
-        <Pressable style={styles.nudge} onPress={() => router.push("/complete-profile")} accessibilityRole="button"
+        <Pressable style={({ pressed }) => [styles.nudge, ...pressFx(pressed)]} onPress={() => router.push("/complete-profile")} accessibilityRole="button"
           accessibilityLabel={`Complete your profile, ${PROFILE_FIELDS.length - missing.length} of ${PROFILE_FIELDS.length} done`}>
           <View style={{ flex: 1, gap: 5 }}>
             <Text style={styles.cardTitle}>Complete your profile</Text>
@@ -252,11 +263,11 @@ export default function Home() {
           <Text style={styles.secLink}>Finish ›</Text>
         </Pressable>
       )}
-      <View ref={qrRef} collapsable={false}><QrCard onOpen={() => setQrOpen(true)} live={live} /></View>
+      <View ref={qrRef} collapsable={false}><QrCard onOpen={() => setQrOpen(true)} live={live} png={qrPng} /></View>
       <SectionHead title="Our Services" action={allServices ? "Show less" : "View all"} onPress={() => setAllServices(!allServices)} />
       <View style={styles.services}>
         {services.map((s) => (
-          <Pressable key={s.href} ref={s.href === "/upload" ? uploadRef : s.href === "/emergency" ? emergencyRef : undefined} style={styles.svc} onPress={() => router.push(s.href as any)} accessibilityRole="button" accessibilityLabel={s.label}>
+          <Pressable key={s.href} ref={s.href === "/upload" ? uploadRef : s.href === "/emergency" ? emergencyRef : undefined} style={({ pressed }) => [styles.svc, ...pressFx(pressed)]} onPress={() => router.push(s.href as any)} accessibilityRole="button" accessibilityLabel={s.label}>
             <View style={[styles.svcIcon, { backgroundColor: s.tint }]}><Ionicons name={s.icon} size={22} color={s.color} /></View>
             <Text style={styles.svcLabel}>{s.label}</Text>
             <Text style={styles.svcSub}>{s.sub}</Text>
@@ -271,7 +282,7 @@ export default function Home() {
     <View style={{ gap: 4 }}>
       <SectionHead title={first ? "Waiting for you" : "Latest record"} action="View all" onPress={() => router.push(first ? "/access" : "/records")} />
       {first ? (
-        <Pressable style={styles.card} onPress={() => router.push("/access")} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => router.push("/access")} accessibilityRole="button">
           <View style={styles.docAvatar}><Ionicons name="person" size={24} color={colors.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>{first.doctor_name ?? "A doctor"}</Text>
@@ -281,7 +292,7 @@ export default function Home() {
           <View style={styles.pill}><Text style={styles.pillText}>{pending.length > 1 ? `${pending.length} to review` : "Review"}</Text></View>
         </Pressable>
       ) : latest ? (
-        <Pressable style={styles.card} onPress={() => router.push("/records")} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => router.push("/records")} accessibilityRole="button">
           <View style={[styles.docAvatar, { backgroundColor: "#e8f5e9" }]}><Ionicons name="document-text" size={22} color={colors.ok} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>{latest.record_type}</Text>
@@ -290,7 +301,7 @@ export default function Home() {
           </View>
         </Pressable>
       ) : (
-        <Pressable style={styles.card} onPress={() => router.push("/upload")} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => router.push("/upload")} accessibilityRole="button">
           <View style={styles.docAvatar}><Ionicons name="cloud-upload" size={22} color={colors.primary} /></View>
           <Text style={[styles.cardTitle, { flex: 1 }]}>Upload your first record to get started</Text>
         </Pressable>
@@ -298,7 +309,7 @@ export default function Home() {
 
       <SectionHead title="Health Insights" action={fullSnapshot ? "Show less" : "View all"} onPress={() => setFullSnapshot(!fullSnapshot)} />
       {fullSnapshot ? <SummaryCard /> : (
-        <Pressable style={styles.card} onPress={() => setFullSnapshot(true)} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => setFullSnapshot(true)} accessibilityRole="button">
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.cardTitle}>Your health snapshot</Text>
             <Text style={styles.cardMeta} numberOfLines={3}>{summary?.overview ?? "Upload records to build your snapshot."}</Text>
@@ -342,7 +353,7 @@ export default function Home() {
       ) : (
         <>{leftCol}{rightCol}</>
       )}
-      <QrSheet visible={qrOpen} onClose={() => setQrOpen(false)} />
+      <QrSheet visible={qrOpen} onClose={() => setQrOpen(false)} qr={qr} setQr={setQr} />
       <NotificationsSheet visible={notifOpen} onClose={() => setNotifOpen(false)} alerts={alerts} pending={pending} />
       <CoachMarks steps={coachSteps} visible={tipsOpen} onClose={closeTips} />
     </ScrollView>
@@ -372,6 +383,7 @@ const styles = StyleSheet.create({
   heroBtn: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", backgroundColor: "#fff", borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, marginTop: 8 },
   heroBtnText: { color: colors.primary, fontWeight: "700" },
   heroQr: { width: 96, height: 96, borderRadius: 20, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", ...soft },
+  heroQrImg: { width: 84, height: 84 },
   nudge: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 14 },
   nudgeTrack: { height: 6, borderRadius: 3, backgroundColor: "#e3e8f0", overflow: "hidden" },
   nudgeBar: { height: 6, borderRadius: 3, backgroundColor: colors.primary },

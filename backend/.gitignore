@@ -10,3 +10,4 @@ build/
 .secret_key
 storage/
 .env.deploy
+*.local.txt

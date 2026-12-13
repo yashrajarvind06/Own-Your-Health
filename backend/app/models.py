@@ -233,6 +233,7 @@ class EmergencyQRProfile(Base):
     organ_donor_status = Column(String(10), nullable=True)
     organ_donor_details = Column(Text, nullable=True)
     pregnancy_status = Column(String(50), nullable=True)
+    photo = Column(Text, nullable=True)  # small JPEG data URL, kept inline so the offline card has it
     # Random public id for the card/QR URL so cards can't be enumerated by patient id
     card_token = Column(String(64), unique=True, nullable=True, index=True)
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))

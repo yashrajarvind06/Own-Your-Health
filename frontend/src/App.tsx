@@ -4,6 +4,7 @@ import HowItWorks from "./components/HowItWorks";
 import KeyFeatures from "./components/KeyFeatures";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ForgotPassword from "./pages/ForgotPassword";
 import DoctorDashboard from "./pages/DoctorDashboard";
 import DoctorAccessHistory from "./pages/DoctorAccessHistory";
 import ProfilePage from "./pages/ProfilePage";
@@ -89,6 +90,7 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route
             path="/patient"
             element={

@@ -6,7 +6,7 @@ import { useSession } from "@/lib/session";
 import { colors, purposeLabel } from "@/lib/theme";
 import AlertsCard from "./AlertsCard";
 import HistoryList from "./HistoryList";
-import { Group, Muted, Row, Segmented, ui } from "./ui";
+import { Group, Muted, Row, Segmented, pressFx, ui } from "./ui";
 
 type Trust = { score: number; rating_avg: number | null; rating_count: number; hospital: string | null };
 type Pending = { id: number; doctor_name: string | null; access_reason: string | null; reason_note: string | null; created_at: string; doctor_trust?: Trust };
@@ -91,8 +91,24 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
     }
   });
   const deny = (id: number) => act(() => request(`/access/deny?request_id=${id}`, { method: "POST", body: "{}" }));
-  const revoke = (doctorId: number) =>
-    act(() => request("/access/revoke", { method: "POST", body: JSON.stringify({ doctor_id: doctorId, patient_id: patientId, reason: "Revoked by patient" }) }));
+  const [revoking, setRevoking] = useState<number | null>(null);
+  const revoke = async (doctorId: number) => {
+    if (revoking) return;
+    setRevoking(doctorId);
+    setError(null);
+    const before = active;
+    try {
+      await request("/access/revoke", { method: "POST", body: JSON.stringify({ doctor_id: doctorId, patient_id: patientId, reason: "Revoked by patient" }) });
+      setActive((list) => list.filter((a) => a.doctor_id !== doctorId)); // gone at once; load() confirms
+      setConfirmRevoke(null);
+      load();
+    } catch (e: any) {
+      setActive(before);
+      setError(`Couldn't revoke access: ${e.message}`);
+    } finally {
+      setRevoking(null);
+    }
+  };
 
   const tabs: { key: Tab; label: string }[] = [
     { key: "requests", label: pending.length ? `Requests (${pending.length})` : "Requests" },
@@ -145,11 +161,14 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
                 left={<View style={[styles.avatar, { width: 36, height: 36 }]}><Text style={styles.avatarText}>{initials(a.doctor_name)}</Text></View>}
                 right={!a.revocable ? null : confirmRevoke === a.doctor_id ? (
                   <View style={styles.confirm}>
-                    <Pressable onPress={() => setConfirmRevoke(null)} style={styles.confirmBtn} accessibilityRole="button"><Text style={{ color: colors.muted, fontWeight: "600" }}>Cancel</Text></Pressable>
-                    <Pressable onPress={() => revoke(a.doctor_id)} style={styles.confirmBtn} accessibilityRole="button"><Text style={{ color: colors.danger, fontWeight: "700" }}>Revoke</Text></Pressable>
+                    <Pressable onPress={() => setConfirmRevoke(null)} disabled={revoking === a.doctor_id} style={({ pressed }) => [styles.confirmBtn, ...pressFx(pressed)]} accessibilityRole="button"><Text style={{ color: colors.muted, fontWeight: "600" }}>Cancel</Text></Pressable>
+                    <Pressable onPress={() => revoke(a.doctor_id)} disabled={revoking === a.doctor_id} style={({ pressed }) => [styles.confirmBtn, styles.revokeBtn, ...pressFx(pressed)]} accessibilityRole="button"
+                      accessibilityState={{ busy: revoking === a.doctor_id }}>
+                      <Text style={{ color: "#fff", fontWeight: "700" }}>{revoking === a.doctor_id ? "Revoking…" : "Revoke"}</Text>
+                    </Pressable>
                   </View>
                 ) : (
-                  <Pressable onPress={() => setConfirmRevoke(a.doctor_id)} style={styles.confirmBtn} accessibilityRole="button" accessibilityLabel={`Revoke ${a.doctor_name}`}>
+                  <Pressable onPress={() => setConfirmRevoke(a.doctor_id)} style={({ pressed }) => [styles.confirmBtn, ...pressFx(pressed)]} accessibilityRole="button" accessibilityLabel={`Revoke ${a.doctor_name}`}>
                     <Text style={{ color: colors.danger, fontWeight: "600" }}>Revoke</Text>
                   </Pressable>
                 )} />
@@ -206,7 +225,8 @@ const styles = StyleSheet.create({
   btnPrimary: { backgroundColor: colors.primary },
   btnPrimaryText: { color: "#fff", fontWeight: "700", fontSize: 16 },
   confirm: { flexDirection: "row" },
-  confirmBtn: { minHeight: 44, paddingHorizontal: 8, justifyContent: "center" },
+  confirmBtn: { minHeight: 44, paddingHorizontal: 8, justifyContent: "center", borderRadius: 10 },
+  revokeBtn: { backgroundColor: colors.danger, paddingHorizontal: 14 },
   empty: { alignItems: "center", gap: 8, paddingTop: 50, paddingHorizontal: 32 },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: colors.text },
   label: { fontWeight: "700", color: colors.text, fontSize: 15 },

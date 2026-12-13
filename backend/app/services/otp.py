@@ -77,9 +77,14 @@ def send_otp(db: Session, phone: str, purpose: str, email: str | None = None) ->
     if purpose == "FAMILY_LINK" and not (owner and owner.phone_verified_at):
         raise HTTPException(status_code=503, detail="Family members must have a verified mobile number. SMS verification isn't switched on yet.")
     address = email or real_email(owner)
-    if not address:
-        raise HTTPException(status_code=404, detail="No account with an email for this number yet. Tap Create account first.")
-    return send_email_otp(db, address, purpose, key=phone)
+    if address:
+        return send_email_otp(db, address, purpose, key=phone)
+    if DEV_ECHO:  # accounts made by phone sign-in have no email; local/demo servers show the code instead
+        code = _issue(db, phone, purpose)
+        return {"sent_to": mask(phone), "dev_otp": code}
+    if owner:
+        raise HTTPException(status_code=404, detail="This mobile number's account has no email, so we can't send it a sign-in code. Contact support to add one.")
+    raise HTTPException(status_code=404, detail="No account with this mobile number. Tap Create account first.")
 
 
 def check_otp(db: Session, phone: str, purpose: str, code: str) -> None:

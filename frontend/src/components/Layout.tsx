@@ -17,8 +17,8 @@ export default function Layout({ children }: LayoutProps) {
 
     const isActive = (path: string) => location.pathname === path;
 
-    // The doctor workspace draws its own full-window shell
-    if (location.pathname === "/doctor") return <>{children}</>;
+    // The doctor workspace and the clinician sign-in draw their own full-window shells
+    if (["/doctor", "/login", "/register"].includes(location.pathname)) return <>{children}</>;
 
     return (
         <div className="min-h-screen bg-slate-50 flex flex-col font-sans">

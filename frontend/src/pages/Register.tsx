@@ -1,21 +1,27 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { FlaskConical, Stethoscope } from "lucide-react";
 import { api } from "../api";
 import { Button } from "../components/ui/Button";
-import { Input } from "../components/ui/Input";
-import { Card } from "../components/ui/Card";
-import { PATIENT_APP_URL } from "../components/PatientAppMoved";
-import OwnYourHealthLogo from "../components/OwnYourHealthLogo";
+import ClinicianAuthShell, { fieldClass } from "../components/ClinicianAuthShell";
 
+const ROLES = [
+  { key: "doctor", label: "Doctor", icon: Stethoscope, registry: "HPR registration number", placeholder: "HPR1234567890", help: "Checked against the Healthcare Professionals Registry." },
+  { key: "lab", label: "Diagnostic lab", icon: FlaskConical, registry: "HFR facility ID", placeholder: "HFR1000000001", help: "Checked against the Health Facility Registry." },
+] as const;
+type Role = (typeof ROLES)[number]["key"];
+
+/** Clinician registration for doctors and labs. Patients sign up in the patient app. */
 export default function Register() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"patient" | "doctor" | "lab">("patient");
+  const [role, setRole] = useState<Role>("doctor");
   const [registryId, setRegistryId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const current = ROLES.find((r) => r.key === role)!;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,17 +30,13 @@ export default function Register() {
     try {
       const res = await api("/auth/register", {
         method: "POST",
-        body: JSON.stringify({ email, password, role, display_name: displayName, registry_id: role === "patient" ? undefined : registryId }),
+        body: JSON.stringify({ email, password, role, display_name: displayName, registry_id: registryId.trim() }),
       });
       localStorage.setItem("token", res.access_token);
       localStorage.setItem("role", res.role);
       localStorage.setItem("user_id", String(res.user_id));
-
-      // Dispatch custom event to update Layout
-      window.dispatchEvent(new Event("auth-change"));
-
-      if (res.role === "patient") return window.location.assign(PATIENT_APP_URL); // patients use the patient app
-      navigate(({ doctor: "/doctor", lab: "/lab" } as Record<string, string>)[res.role] ?? "/");
+      window.dispatchEvent(new Event("auth-change")); // lets AuthContext pick up the new session
+      navigate(res.role === "lab" ? "/lab" : "/doctor");
     } catch (err: any) {
       setError(err.message || "Registration failed. Please try again.");
     } finally {
@@ -43,99 +45,56 @@ export default function Register() {
   };
 
   return (
-    <div className="flex flex-col justify-center items-center min-h-[calc(100vh-200px)] gap-6">
-      {/* Brand logo above the card */}
-      <OwnYourHealthLogo size="lg" showTagline className="select-none" />
-      <Card className="w-full max-w-md" title="Create an Account">
-        <form onSubmit={submit} className="space-y-4">
-          {error && (
-            <div className="p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">
-              {error}
-            </div>
-          )}
+    <ClinicianAuthShell
+      eyebrow="Clinician registration"
+      title="Set up your workspace"
+      subtitle="For doctors and diagnostic labs, verified against the national registries."
+      footer={
+        <p className="mt-6 text-[15px] text-slate-600">
+          Already registered?{" "}
+          <Link to="/login" className="font-semibold text-blue-700 hover:underline">Sign in</Link>
+        </p>
+      }
+    >
+      <form onSubmit={submit} className="mt-8 space-y-5">
+        {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
-          <Input
-            label="Full Name"
-            type="text"
-            placeholder="John Doe"
-            value={displayName}
-            onChange={e => setDisplayName(e.target.value)}
-            required
-            autoComplete="name"
-          />
-
-          <Input
-            label="Email Address"
-            type="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={e => setEmail(e.target.value)}
-            required
-            autoComplete="email"
-          />
-
-          <Input
-            label="Password"
-            type="password"
-            placeholder="Create a strong password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            required
-            autoComplete="new-password"
-          />
-
-          <div className="w-full">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              I am a...
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                className={`flex items-center justify-center px-4 py-2 border rounded-lg text-sm font-medium transition-colors ${role === 'patient' ? 'bg-blue-50 border-blue-500 text-blue-700' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}`}
-                onClick={() => setRole('patient')}
-              >
-                Patient
+        <fieldset>
+          <legend className="mb-1.5 block text-sm font-medium text-slate-700">I'm registering as</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {ROLES.map(({ key, label, icon: Icon }) => (
+              <button key={key} type="button" onClick={() => setRole(key)} aria-pressed={role === key}
+                className={`flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-[15px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${role === key ? "border-blue-600 bg-blue-50 text-blue-800" : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"}`}>
+                <Icon className="h-4 w-4" aria-hidden />{label}
               </button>
-              <button
-                type="button"
-                className={`flex items-center justify-center px-4 py-2 border rounded-lg text-sm font-medium transition-colors ${role === 'doctor' ? 'bg-blue-50 border-blue-500 text-blue-700' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}`}
-                onClick={() => setRole('doctor')}
-              >
-                Doctor
-              </button>
-              <button
-                type="button"
-                className={`flex items-center justify-center px-4 py-2 border rounded-lg text-sm font-medium transition-colors ${role === 'lab' ? 'bg-blue-50 border-blue-500 text-blue-700' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}`}
-                onClick={() => setRole('lab')}
-              >
-                Lab
-              </button>
-            </div>
+            ))}
           </div>
+        </fieldset>
 
-          {role !== "patient" && (
-            <Input
-              label={role === "doctor" ? "HPR Registration Number" : "HFR Facility ID"}
-              type="text"
-              placeholder={role === "doctor" ? "HPR1234567890" : "HFR1000000001"}
-              value={registryId}
-              onChange={e => setRegistryId(e.target.value)}
-              required
-            />
-          )}
-
-          <Button className="w-full" size="lg" isLoading={loading}>
-            Create Account
-          </Button>
-
-          <p className="text-center text-sm text-gray-600 mt-4">
-            Already have an account?{" "}
-            <Link to="/login" className="text-blue-600 hover:text-blue-500 font-medium">
-              Sign in
-            </Link>
-          </p>
-        </form>
-      </Card>
-    </div>
+        <div>
+          <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-slate-700">{role === "lab" ? "Lab name" : "Full name"}</label>
+          <input id="name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required autoComplete={role === "lab" ? "organization" : "name"}
+            placeholder={role === "lab" ? "City Diagnostics" : "Dr. Priya Nair"} className={fieldClass} />
+        </div>
+        <div>
+          <label htmlFor="registry" className="mb-1.5 block text-sm font-medium text-slate-700">{current.registry}</label>
+          <input id="registry" value={registryId} onChange={(e) => setRegistryId(e.target.value)} required aria-describedby="registry-help"
+            placeholder={current.placeholder} className={fieldClass} />
+          <p id="registry-help" className="mt-1.5 text-sm text-slate-500">{current.help}</p>
+        </div>
+        <div>
+          <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">Work email</label>
+          <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email"
+            placeholder="dr.name@hospital.in" className={fieldClass} />
+        </div>
+        <div>
+          <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-slate-700">Password</label>
+          <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="new-password"
+            minLength={8} aria-describedby="password-help" className={fieldClass} />
+          <p id="password-help" className="mt-1.5 text-sm text-slate-500">At least 8 characters.</p>
+        </div>
+        <Button className="h-12 w-full text-base" size="lg" isLoading={loading}>Create clinician account</Button>
+      </form>
+    </ClinicianAuthShell>
   );
 }

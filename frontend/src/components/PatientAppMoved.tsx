@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 
-// The patient experience lives in the patient app (mobile/, served by the backend). Override with VITE_PATIENT_APP_URL,
-// e.g. the public HTTPS tunnel address, when the backend isn't on this machine's port 8000.
-export const PATIENT_APP_URL: string = import.meta.env.VITE_PATIENT_APP_URL || `${window.location.protocol}//${window.location.hostname}:8000`;
+// The patient experience lives in the patient app (mobile/). Override with VITE_PATIENT_APP_URL;
+// otherwise dev goes to the Expo web server and builds go to the deployed patient app.
+export const PATIENT_APP_URL: string = import.meta.env.VITE_PATIENT_APP_URL
+    || (import.meta.env.DEV ? `${window.location.protocol}//${window.location.hostname}:8081` : "https://ownyourhealth.pages.dev");
 
 /** Old patient web pages: send patients to the patient app, which has every feature (one app for phone and desktop). */
 export default function PatientAppMoved() {

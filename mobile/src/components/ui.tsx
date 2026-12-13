@@ -1,7 +1,18 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/lib/theme";
+
+// Press feedback for every tappable surface: a slight shrink and dim that eases in on the web app
+// (react-native-web supports CSS transitions); native shows the same pressed state without the ease.
+const ease = Platform.OS === "web"
+  ? ({ transitionProperty: "transform, opacity, background-color", transitionDuration: "120ms", transitionTimingFunction: "cubic-bezier(.2,.8,.2,1)" } as any)
+  : null;
+/** Style for a Pressable's pressed state. "scale" for buttons, tiles and cards; "highlight" for list rows. */
+export const pressFx = (pressed: boolean, kind: "scale" | "highlight" = "scale") => [
+  ease,
+  pressed && (kind === "scale" ? { transform: [{ scale: 0.97 }], opacity: 0.85 } : { backgroundColor: "#eef2f7" }),
+];
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   return <View style={[styles.card, style]}>{children}</View>;
@@ -21,7 +32,7 @@ export function LargeTitle({ title, action }: { title: string; action?: ReactNod
 /** Round toolbar button (44 pt target) for a screen's main action, e.g. Add. */
 export function ToolbarButton({ icon, label, onPress }: { icon: ReactNode; label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.toolbarBtn} hitSlop={6}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.toolbarBtn, ...pressFx(pressed)]} hitSlop={6}>
       {icon}
     </Pressable>
   );
@@ -51,7 +62,7 @@ export function Row({ title, subtitle, left, right, onPress, destructive, last }
       {right ?? (onPress ? <Text style={styles.chev}>›</Text> : null)}
     </View>
   );
-  return onPress ? <Pressable onPress={onPress} accessibilityRole="button">{body}</Pressable> : body;
+  return onPress ? <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => pressFx(pressed, "highlight")}>{body}</Pressable> : body;
 }
 
 /** iOS segmented control. */
@@ -59,7 +70,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   return (
     <View style={styles.seg} accessibilityRole="tablist">
       {options.map((o) => (
-        <Pressable key={o.key} onPress={() => onChange(o.key)} style={[styles.segItem, value === o.key && styles.segOn]}
+        <Pressable key={o.key} onPress={() => onChange(o.key)} style={({ pressed }) => [styles.segItem, value === o.key && styles.segOn, ...pressFx(pressed)]}
           accessibilityRole="tab" accessibilityState={{ selected: value === o.key }}>
           <Text style={[styles.segText, value === o.key && styles.segTextOn]} numberOfLines={1}>{o.label}</Text>
         </Pressable>
@@ -78,7 +89,7 @@ export function Muted({ children }: { children: ReactNode }) {
 
 export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={[styles.chip, on && styles.chipOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.chip, on && styles.chipOn, ...pressFx(pressed)]} accessibilityRole="button" accessibilityState={{ selected: on }}>
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
   );
@@ -91,7 +102,7 @@ export function Button({ label, onPress, kind = "primary", busy, disabled, icon 
   const fg = kind === "primary" ? "#fff" : kind === "danger" ? colors.danger : colors.primary;
   return (
     <Pressable onPress={onPress} disabled={busy || disabled} accessibilityRole="button"
-      style={[styles.button, { backgroundColor: bg, borderColor: kind === "primary" ? bg : fg }, (busy || disabled) && { opacity: 0.5 }]}>
+      style={({ pressed }) => [styles.button, { backgroundColor: bg, borderColor: kind === "primary" ? bg : fg }, ...pressFx(pressed), (busy || disabled) && { opacity: 0.5 }]}>
       {busy ? <ActivityIndicator color={fg} /> : (
         <View style={styles.buttonRow}>{icon}<Text style={[styles.buttonText, { color: fg }]}>{label}</Text></View>
       )}
