@@ -100,7 +100,17 @@ export default function DictationModal({ patientId, patientName, onClose, onSave
       const form = new FormData();
       form.append("patient_id", String(patientId));
       form.append("audio", wav, "dictation.wav");
-      const result = (await apiForm("/reports/dictation/transcribe", form)) as Note;
+      let result: Note;
+      try {
+        result = (await apiForm("/reports/dictation/transcribe", form)) as Note;
+      } catch {
+        // Transcription is down (e.g. the AI is busy): keep the recording and let the doctor fill the note in
+        setNote({ transcript: "", medicines: kind === "prescription" ? [{ ...EMPTY_MED }] : [], advice: [], follow_up: "" });
+        setAdviceText("");
+        setError("Couldn't transcribe right now. Your recording is kept: fill in the note and it's saved with it.");
+        setStage("review");
+        return;
+      }
       if (!result.transcript) throw new Error("No speech was heard. Try again closer to the microphone.");
       const meds = result.medicines.map((m) => ({ ...EMPTY_MED, ...m }));
       setNote({ ...result, medicines: meds });
@@ -193,11 +203,13 @@ export default function DictationModal({ patientId, patientName, onClose, onSave
 
           {stage === "review" && (
             <>
-              {note.transcript && (
-                <details className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                  <summary className="cursor-pointer text-sm font-semibold text-slate-700"><FileText className="mr-1.5 inline h-4 w-4" aria-hidden />Transcript</summary>
-                  <p className="mt-2 whitespace-pre-wrap text-[15px] text-slate-700">{note.transcript}</p>
-                </details>
+              {(note.transcript || audio.current) && (
+                <label className="block rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+                  <span className="text-sm font-semibold text-slate-700"><FileText className="mr-1.5 inline h-4 w-4" aria-hidden />Transcript</span>
+                  <textarea value={note.transcript} onChange={(e) => setNote((n) => ({ ...n, transcript: e.target.value }))} rows={3}
+                    placeholder="What was said, as text. Shown when the note is replayed."
+                    className={`${field} mt-2 resize-y`} />
+                </label>
               )}
 
               {kind === "prescription" && (
