@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "@/lib/session";
 import { colors, purposeLabel } from "@/lib/theme";
-import { AlertBanner, LiveAccess, NotificationsSheet, type AlertItem, type LiveSession } from "@/components/HomeLive";
+import { AlertBanner, LiveAccess, NotificationsSheet, requestWatch, type AlertItem, type LiveSession } from "@/components/HomeLive";
 import SummaryCard, { type Summary } from "@/components/SummaryCard";
 import { Muted, pressFx, ui, WIDE } from "@/components/ui";
 import { FadeIn, Skeleton, SkeletonCard } from "@/components/Loading";
@@ -63,7 +63,7 @@ function QrCard({ onOpen, live, png }: { onOpen: () => void; live: LiveSession[]
   return (
     <LinearGradient colors={["#0b57d0", "#1a73e8"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hero}>
       <View style={styles.heroBlob} />
-      {live.length > 0 ? <LiveAccess sessions={live} /> : (
+      {live.length > 0 ? <LiveAccess sessions={live} onShowQr={onOpen} /> : (
       <View style={styles.heroRow}>
       <View style={{ flex: 1, gap: 6 }}>
         <Text style={styles.heroTitle}>My Health QR</Text>
@@ -99,6 +99,19 @@ function QrSheet({ visible, onClose, qr, setQr }: { visible: boolean; onClose: (
     }
   }, [request, setQr]);
 
+  // While the code is on screen, check for a scan every 2 s; on one, close and let the request popup take over at once
+  useEffect(() => {
+    if (!visible) return;
+    let before: Set<number> | null = null;
+    const check = () => request<Pending[]>("/access/requests/pending").then((p) => {
+      if (!before) { before = new Set(p.map((x) => x.id)); return; }
+      if (p.some((x) => !before!.has(x.id))) { onClose(); requestWatch.refresh(); }
+    }).catch(() => {});
+    check();
+    const t = setInterval(check, 2000);
+    return () => clearInterval(t);
+  }, [visible, request, onClose]);
+
   // Reuse the code on the card while it's valid; make a new one only when there is none or it expired
   useEffect(() => { if (visible && !(qr && qr.until > Date.now())) generate(); }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -131,7 +144,20 @@ function QrSheet({ visible, onClose, qr, setQr }: { visible: boolean; onClose: (
             <Muted>Creating your code…</Muted>
           )}
         </View>
+        {qr && left > 0 && (
+          <View style={styles.waiting} accessibilityLiveRegion="polite">
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.waitingText}>Waiting for your doctor to scan…</Text>
+          </View>
+        )}
         {qr && left > 0 && <Text style={styles.timer}>Valid for {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} · stays on your card until then</Text>}
+        {qr && left > 0 && (
+          <Pressable style={({ pressed }) => [styles.newCode, ...pressFx(pressed)]} onPress={generate} accessibilityRole="button">
+            <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+            <Text style={styles.newCodeText}>New code for another doctor</Text>
+          </Pressable>
+        )}
+        <Muted>Each doctor who scans a code sends their own request, and you approve each one separately.</Muted>
         <Pressable style={({ pressed }) => [styles.done, ...pressFx(pressed)]} onPress={onClose} accessibilityRole="button"><Text style={styles.doneText}>Done</Text></Pressable>
       </View>
     </Modal>
@@ -155,6 +181,7 @@ export default function Home() {
   const [allServices, setAllServices] = useState(false);
   const [fullSnapshot, setFullSnapshot] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const closeQr = useCallback(() => setQrOpen(false), []); // stable, so the sheet's scan check isn't restarted
   const [qr, setQr] = useState<Qr | null>(null);
   const [, rerender] = useState(0);
   useEffect(() => { // redraw the card when the code expires, so it goes back to the Generate icon
@@ -356,7 +383,7 @@ export default function Home() {
       ) : (
         <><FadeIn>{leftCol}</FadeIn><FadeIn delay={80}>{rightCol}</FadeIn></>
       )}
-      <QrSheet visible={qrOpen} onClose={() => setQrOpen(false)} qr={qr} setQr={setQr} />
+      <QrSheet visible={qrOpen} onClose={closeQr} qr={qr} setQr={setQr} />
       <NotificationsSheet visible={notifOpen} onClose={() => setNotifOpen(false)} alerts={alerts} pending={pending} />
       <CoachMarks steps={coachSteps} visible={tipsOpen} onClose={closeTips} />
     </ScrollView>
@@ -378,6 +405,10 @@ const styles = StyleSheet.create({
   search: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingLeft: 14, marginTop: 16, ...soft },
   searchText: { flex: 1, color: "#6e7891", fontSize: 15, paddingVertical: 14 },
   searchBadge: { width: 46, alignSelf: "stretch", alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderLeftColor: colors.border },
+  waiting: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  waitingText: { color: colors.primary, fontSize: 15, fontWeight: "600" },
+  newCode: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  newCodeText: { color: colors.primary, fontSize: 16, fontWeight: "700" },
   hero: { marginTop: 18, borderRadius: 22, padding: 20, overflow: "hidden" },
   heroRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   heroBlob: { position: "absolute", right: -40, bottom: -60, width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(255,255,255,0.13)" },

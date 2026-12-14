@@ -3,7 +3,7 @@ import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View 
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, purposeLabel } from "@/lib/theme";
-import { Group, Muted, Row } from "./ui";
+import { Group, Muted, Row, pressFx } from "./ui";
 
 export type LiveSession = {
   doctor_id: number; doctor_name: string; remaining_seconds: number;
@@ -30,7 +30,7 @@ function Pulse() {
 }
 
 /** Fills the Health QR card while access is live: who can see the patient's data right now, and which files. */
-export function LiveAccess({ sessions }: { sessions: LiveSession[] }) {
+export function LiveAccess({ sessions, onShowQr }: { sessions: LiveSession[]; onShowQr: () => void }) {
   if (!sessions.length) return null;
   return (
     <View style={{ gap: 14 }} accessibilityLiveRegion="polite">
@@ -40,8 +40,10 @@ export function LiveAccess({ sessions }: { sessions: LiveSession[] }) {
           <Text style={styles.liveTitle}>Live now</Text>
           <Text style={styles.liveSub}>{sessions.length === 1 ? "A doctor can see your records" : `${sessions.length} doctors can see your records`}</Text>
         </View>
-        <Pressable onPress={() => router.push("/access")} hitSlop={8} accessibilityRole="button" style={styles.manage}>
+        <Pressable onPress={() => router.navigate({ pathname: "/access", params: { tab: "active" } })} hitSlop={8} accessibilityRole="button"
+          accessibilityLabel="Manage who has access" style={({ pressed }) => [styles.manage, ...pressFx(pressed)]}>
           <Text style={styles.manageText}>Manage</Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.primary} />
         </Pressable>
       </View>
       {sessions.slice(0, 3).map((s) => {
@@ -73,6 +75,10 @@ export function LiveAccess({ sessions }: { sessions: LiveSession[] }) {
         );
       })}
       {sessions.length > 3 && <Text style={styles.liveCaption}>+{sessions.length - 3} more in Access</Text>}
+      <Pressable onPress={onShowQr} accessibilityRole="button" style={({ pressed }) => [styles.qrAgain, ...pressFx(pressed)]}>
+        <Ionicons name="qr-code" size={18} color="#fff" />
+        <Text style={styles.qrAgainText}>Show QR to another doctor</Text>
+      </Pressable>
     </View>
   );
 }
@@ -102,6 +108,9 @@ export function AlertBanner({ alert, onOpen, onDismiss, top }: { alert: AlertIte
     </Animated.View>
   );
 }
+
+/** The tab layout's request check; the QR sheet calls it the moment it sees a scan, so the popup needn't wait for the next 10 s tick. */
+export const requestWatch = { refresh: () => {} };
 
 export type RequestItem = PendingItem & { reason_note?: string | null; doctor_trust?: { score: number; hospital: string | null } };
 
@@ -178,7 +187,9 @@ const styles = StyleSheet.create({
   pulse: { width: 12, height: 12, borderRadius: 6, backgroundColor: "#69f0ae" },
   liveTitle: { color: "#fff", fontSize: 20, fontWeight: "800" },
   liveSub: { color: "#e3eeff", fontSize: 14 },
-  manage: { backgroundColor: "#fff", borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" },
+  manage: { flexDirection: "row", alignItems: "center", gap: 2, backgroundColor: "#fff", borderRadius: 999, paddingLeft: 14, paddingRight: 10, minHeight: 40 },
+  qrAgain: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.45)", backgroundColor: "rgba(255,255,255,0.12)" },
+  qrAgainText: { color: "#fff", fontSize: 15, fontWeight: "700" },
   manageText: { color: colors.primary, fontWeight: "700", fontSize: 14 },
   liveRow: { gap: 8, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.26)", padding: 12 },
   liveWhoRow: { flexDirection: "row", alignItems: "center", gap: 10 },

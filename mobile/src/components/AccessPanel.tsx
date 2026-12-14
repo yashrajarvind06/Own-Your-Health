@@ -8,10 +8,12 @@ import AlertsCard from "./AlertsCard";
 import HistoryList from "./HistoryList";
 import { Group, Muted, Row, Segmented, pressFx, ui } from "./ui";
 import { SkeletonCard } from "./Loading";
+import { requestWatch } from "./HomeLive";
 
 type Trust = { score: number; rating_avg: number | null; rating_count: number; hospital: string | null };
 type Pending = { id: number; doctor_name: string | null; access_reason: string | null; reason_note: string | null; created_at: string; doctor_trust?: Trust };
-type Active = { doctor_id: number; doctor_name: string; remaining_seconds: number; revocable: boolean };
+type Active = { doctor_id: number; doctor_name: string; remaining_seconds: number; revocable: boolean; session_id?: number;
+  records?: { id: number; record_type: string; record_date: string }[] };
 type Report = { id: number; record_type: string; record_date: string; one_line_summary: string };
 
 // Must match AccessService._get_duration_delta on the backend
@@ -22,6 +24,7 @@ type Duration = (typeof DURATIONS)[number]["key"];
 type Tab = "requests" | "active" | "history";
 
 const remaining = (s: number) => (s >= 86400 ? `${Math.floor(s / 86400)} d` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${Math.max(1, Math.floor(s / 60))} min`);
+const shortDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const initials = (n: string | null) => (n ?? "Dr").replace(/^Dr\.?\s*/, "").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
 /** Consent inbox. patientId = a caregiver acting for a family member (no History tab then). */
@@ -38,6 +41,8 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
   const [reviewing, setReviewing] = useState<Pending | null>(null);
   const [duration, setDuration] = useState<Duration>("1h");
   const [selected, setSelected] = useState<number[]>([]);
+  const [adding, setAdding] = useState<Active | null>(null); // "Share more records" picker for this doctor
+  const [stopping, setStopping] = useState<string | null>(null); // `${session}:${report}` while a single record is being stopped
   const [confirmRevoke, setConfirmRevoke] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -64,7 +69,12 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   // The new-request popup's "Review" lands here with ?review=<id>: open that request's review sheet
-  const { review } = useLocalSearchParams<{ review?: string }>();
+  const { review, tab: tabParam } = useLocalSearchParams<{ review?: string; tab?: string }>();
+  useEffect(() => {
+    if (tabParam !== "active") return;
+    setTab("active");
+    router.setParams({ tab: undefined });
+  }, [tabParam]);
   useEffect(() => {
     const p = review && pending.find((x) => String(x.id) === review);
     if (!p) return;
@@ -80,6 +90,7 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
       setReviewing(null);
       setConfirmRevoke(null);
       await load();
+      requestWatch.refresh(); // tab badge drops now, not at the next 10 s check
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -92,7 +103,28 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
     if (selected.length) {
       await request("/access/reports/grant", { method: "POST", body: JSON.stringify({ session_id: res.session_id, report_ids: selected, duration }) });
     }
+    setTab("active"); // show the doctor now live, so the approval visibly landed
   });
+  // Mid-session sharing: add records to a doctor's live access, or stop one record without ending their access
+  const shareMore = () => adding?.session_id && act(async () => {
+    await request("/access/reports/grant", { method: "POST", body: JSON.stringify({ session_id: adding.session_id, report_ids: selected, duration: "7d" }) });
+    setAdding(null);
+  });
+  const stopRecord = async (a: Active, reportId: number) => {
+    const key = `${a.session_id}:${reportId}`;
+    if (!a.session_id || stopping) return;
+    setStopping(key);
+    setError(null);
+    try {
+      await request("/access/reports/revoke", { method: "POST", body: JSON.stringify({ session_id: a.session_id, report_id: reportId }) });
+      setActive((list) => list.map((x) => (x.doctor_id === a.doctor_id ? { ...x, records: (x.records ?? []).filter((r) => r.id !== reportId) } : x)));
+      load();
+    } catch (e: any) {
+      setError(`Couldn't stop sharing that record: ${e.message}`);
+    } finally {
+      setStopping(null);
+    }
+  };
   const deny = (id: number) => act(() => request(`/access/deny?request_id=${id}`, { method: "POST", body: "{}" }));
   const [revoking, setRevoking] = useState<number | null>(null);
   const revoke = async (doctorId: number) => {
@@ -157,27 +189,66 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
           </View>
         )))}
 
-        {tab === "active" && (
-          <Group footer="Access ends on its own when the time runs out. Revoking stops it immediately.">
-            {active.length === 0 ? <Row title="Nobody has access to your records" last /> : active.map((a, i) => (
-              <Row key={a.doctor_id} title={a.doctor_name} subtitle={`Ends in ${remaining(a.remaining_seconds)}`} last={i === active.length - 1}
-                left={<View style={[styles.avatar, { width: 36, height: 36 }]}><Text style={styles.avatarText}>{initials(a.doctor_name)}</Text></View>}
-                right={!a.revocable ? null : confirmRevoke === a.doctor_id ? (
-                  <View style={styles.confirm}>
-                    <Pressable onPress={() => setConfirmRevoke(null)} disabled={revoking === a.doctor_id} style={({ pressed }) => [styles.confirmBtn, ...pressFx(pressed)]} accessibilityRole="button"><Text style={{ color: colors.muted, fontWeight: "600" }}>Cancel</Text></Pressable>
-                    <Pressable onPress={() => revoke(a.doctor_id)} disabled={revoking === a.doctor_id} style={({ pressed }) => [styles.confirmBtn, styles.revokeBtn, ...pressFx(pressed)]} accessibilityRole="button"
-                      accessibilityState={{ busy: revoking === a.doctor_id }}>
-                      <Text style={{ color: "#fff", fontWeight: "700" }}>{revoking === a.doctor_id ? "Revoking…" : "Revoke"}</Text>
-                    </Pressable>
+        {tab === "active" && (!loaded && !error ? <><SkeletonCard /><SkeletonCard /></> : active.length === 0 ? (
+          <View style={styles.empty}>
+            <Ionicons name="lock-closed-outline" size={48} color={colors.primary} />
+            <Text style={styles.emptyTitle}>Nobody has access</Text>
+            <Muted>When you approve a doctor, they appear here with the records they can open.</Muted>
+          </View>
+        ) : (
+          <>
+            {active.map((a) => {
+              const files = a.records ?? [];
+              return (
+                <View key={a.doctor_id} style={styles.card}>
+                  <View style={styles.head}>
+                    <View style={styles.avatar}><Text style={styles.avatarText}>{initials(a.doctor_name)}</Text></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.name} numberOfLines={1}>{a.doctor_name}</Text>
+                      <Muted>Ends in {remaining(a.remaining_seconds)}</Muted>
+                    </View>
+                    {!a.revocable ? null : confirmRevoke === a.doctor_id ? (
+                      <View style={styles.confirm}>
+                        <Pressable onPress={() => setConfirmRevoke(null)} disabled={revoking === a.doctor_id} style={({ pressed }) => [styles.confirmBtn, ...pressFx(pressed)]} accessibilityRole="button"><Text style={{ color: colors.muted, fontWeight: "600" }}>Cancel</Text></Pressable>
+                        <Pressable onPress={() => revoke(a.doctor_id)} disabled={revoking === a.doctor_id} style={({ pressed }) => [styles.confirmBtn, styles.revokeBtn, ...pressFx(pressed)]} accessibilityRole="button"
+                          accessibilityState={{ busy: revoking === a.doctor_id }}>
+                          <Text style={{ color: "#fff", fontWeight: "700" }}>{revoking === a.doctor_id ? "Revoking…" : "End access"}</Text>
+                        </Pressable>
+                      </View>
+                    ) : (
+                      <Pressable onPress={() => setConfirmRevoke(a.doctor_id)} style={({ pressed }) => [styles.confirmBtn, ...pressFx(pressed)]} accessibilityRole="button" accessibilityLabel={`End access for ${a.doctor_name}`}>
+                        <Text style={{ color: colors.danger, fontWeight: "600" }}>End access</Text>
+                      </Pressable>
+                    )}
                   </View>
-                ) : (
-                  <Pressable onPress={() => setConfirmRevoke(a.doctor_id)} style={({ pressed }) => [styles.confirmBtn, ...pressFx(pressed)]} accessibilityRole="button" accessibilityLabel={`Revoke ${a.doctor_name}`}>
-                    <Text style={{ color: colors.danger, fontWeight: "600" }}>Revoke</Text>
-                  </Pressable>
-                )} />
-            ))}
-          </Group>
-        )}
+                  <Text style={styles.label}>{files.length ? `Can open ${files.length} record${files.length > 1 ? "s" : ""}` : "No records shared, only your profile"}</Text>
+                  {files.map((f) => {
+                    const busyStop = stopping === `${a.session_id}:${f.id}`;
+                    return (
+                      <View key={f.id} style={styles.file}>
+                        <Ionicons name="document-text-outline" size={18} color={colors.primary} />
+                        <Text style={styles.fileText} numberOfLines={1}>{f.record_type} · {shortDay(f.record_date)}</Text>
+                        {a.session_id != null && (
+                          <Pressable onPress={() => stopRecord(a, f.id)} disabled={!!stopping} hitSlop={6} accessibilityRole="button"
+                            accessibilityLabel={`Stop sharing ${f.record_type} from ${shortDay(f.record_date)}`} style={({ pressed }) => [styles.stop, ...pressFx(pressed)]}>
+                            <Text style={styles.stopText}>{busyStop ? "Stopping…" : "Stop"}</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    );
+                  })}
+                  {a.session_id != null && reports.some((r) => !files.some((f) => f.id === r.id)) && (
+                    <Pressable onPress={() => { setAdding(a); setSelected([]); }} accessibilityRole="button" style={({ pressed }) => [styles.btn, styles.btnPlain, styles.more, ...pressFx(pressed)]}>
+                      <Ionicons name="add" size={20} color={colors.primary} />
+                      <Text style={[styles.btnPlainText, { color: colors.primary }]}>Share more records</Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
+            <Muted>Access ends on its own when the time runs out. Stopping a record or ending access takes effect immediately.</Muted>
+          </>
+        ))}
 
         {tab === "history" && <HistoryList />}
       </ScrollView>
@@ -189,7 +260,7 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
           <View style={styles.sheetHead}>
             <Pressable onPress={() => setReviewing(null)} hitSlop={10} accessibilityRole="button"><Text style={styles.sheetLink}>Cancel</Text></Pressable>
             <Text style={styles.sheetTitle}>Allow access</Text>
-            <Pressable onPress={approve} disabled={busy} hitSlop={10} accessibilityRole="button"><Text style={[styles.sheetLink, { fontWeight: "700" }]}>Allow</Text></Pressable>
+            <Pressable onPress={approve} disabled={busy} hitSlop={10} accessibilityRole="button"><Text style={[styles.sheetLink, { fontWeight: "700" }]}>{busy ? "Allowing…" : "Allow"}</Text></Pressable>
           </View>
           <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 30 }}>
             <Muted>{reviewing?.doctor_name ?? "The doctor"} will see only the records you tick, until the time runs out.</Muted>
@@ -204,6 +275,37 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
                     right={<Ionicons name={on ? "checkmark-circle" : "ellipse-outline"} size={24} color={on ? colors.primary : "#b6bfcc"} />} />
                 );
               })}
+            </Group>
+          </ScrollView>
+        </View>
+      </Modal>
+
+      <Modal visible={!!adding} transparent animationType="slide" onRequestClose={() => setAdding(null)}>
+        <Pressable style={styles.backdrop} onPress={() => setAdding(null)} accessibilityLabel="Close" />
+        <View style={styles.sheet}>
+          <View style={styles.grabber} />
+          <View style={styles.sheetHead}>
+            <Pressable onPress={() => setAdding(null)} hitSlop={10} accessibilityRole="button"><Text style={styles.sheetLink}>Cancel</Text></Pressable>
+            <Text style={styles.sheetTitle}>Share more records</Text>
+            <Pressable onPress={shareMore} disabled={busy || !selected.length} hitSlop={10} accessibilityRole="button">
+              <Text style={[styles.sheetLink, { fontWeight: "700" }, !selected.length && { color: colors.muted }]}>{busy ? "Sharing…" : "Share"}</Text>
+            </Pressable>
+          </View>
+          <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 30 }}>
+            <Muted>{adding?.doctor_name ?? "The doctor"} can open these until their access ends ({adding ? remaining(adding.remaining_seconds) : ""} left).</Muted>
+            <Group footer={selected.length ? `${selected.length} selected` : "Tick the records to add."}>
+              {(() => {
+                const shared = new Set((adding?.records ?? []).map((r) => r.id));
+                const rest = reports.filter((r) => !shared.has(r.id));
+                return rest.map((r, i) => {
+                  const on = selected.includes(r.id);
+                  return (
+                    <Row key={r.id} title={r.record_type} subtitle={r.one_line_summary} last={i === rest.length - 1}
+                      onPress={() => setSelected(on ? selected.filter((x) => x !== r.id) : [...selected, r.id])}
+                      right={<Ionicons name={on ? "checkmark-circle" : "ellipse-outline"} size={24} color={on ? colors.primary : "#b6bfcc"} />} />
+                  );
+                });
+              })()}
             </Group>
           </ScrollView>
         </View>
@@ -230,6 +332,11 @@ const styles = StyleSheet.create({
   confirm: { flexDirection: "row" },
   confirmBtn: { minHeight: 44, paddingHorizontal: 8, justifyContent: "center", borderRadius: 10 },
   revokeBtn: { backgroundColor: colors.danger, paddingHorizontal: 14 },
+  file: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44, paddingLeft: 4, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  fileText: { flex: 1, color: colors.text, fontSize: 15 },
+  stop: { minHeight: 36, paddingHorizontal: 12, borderRadius: 999, backgroundColor: "#fdecea", justifyContent: "center" },
+  stopText: { color: colors.danger, fontWeight: "700", fontSize: 14 },
+  more: { flexDirection: "row", gap: 6, marginTop: 6 },
   empty: { alignItems: "center", gap: 8, paddingTop: 50, paddingHorizontal: 32 },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: colors.text },
   label: { fontWeight: "700", color: colors.text, fontSize: 15 },

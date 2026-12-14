@@ -25,7 +25,7 @@ class ReportAccessService:
                 "7d": timedelta(days=7)
             }
             delta = duration_map.get(duration, timedelta(hours=1))
-            expires_at = datetime.utcnow() + delta
+            expires_at = min(datetime.utcnow() + delta, session.expires_at)  # never outlives the doctor's access
 
         created_accesses = []
         for rid in report_ids:

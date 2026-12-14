@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, aliased
 from sqlalchemy import desc, or_, and_, exists
 from typing import List, Optional
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 from pydantic import BaseModel
 
 from ..database import get_db
@@ -16,6 +17,12 @@ class AccessedReport(BaseModel):
     report_name: str
     accessed: bool # True if unlocked/granted
     access_type: Optional[str] = "STANDARD"
+    label: Optional[str] = None # "Lab report · 5 Nov 2026", friendlier than the file name
+
+class HistoryEvent(BaseModel):
+    at: datetime
+    kind: str # REQUESTED | ALLOWED | SHARED | STOPPED | OPENED | REVOKED | EXPIRED
+    count: Optional[int] = None
 
 class HistoryEntry(BaseModel):
     session_id: int # ID or Emergency ID
@@ -26,6 +33,52 @@ class HistoryEntry(BaseModel):
     end_time: datetime # Expires at
     status: str # ACTIVE | EXPIRED | REVOKED
     reports: List[AccessedReport]
+    events: List[HistoryEvent] = []
+
+# Audit event name -> timeline kind the patient app shows
+_KINDS = {"ACCESS_REQUESTED": "REQUESTED", "ACCESS_APPROVED": "ALLOWED", "REPORT_ACCESS_GRANTED": "SHARED",
+          "REPORT_ACCESS_REVOKED": "STOPPED", "VIEW_REPORTS": "OPENED", "ACCESS_REVOKED": "REVOKED"}
+
+def _session_events(db: Session, s: ActiveAccessSession, status: str, now: datetime) -> list[dict]:
+    """What happened in one session, oldest first, read from the audit log."""
+    end = s.revoked_at or min(s.expires_at, now)
+    # shortcut: audit rows carry no session id, so match by doctor and time window; add session_id to AuditLog if sessions with one doctor overlap
+    rows = db.query(AuditLog).filter(
+        AuditLog.patient_id == s.patient_id,
+        AuditLog.created_at >= s.created_at - timedelta(hours=6), AuditLog.created_at <= end + timedelta(minutes=1),
+        or_(AuditLog.actor_user_id == s.doctor_id, AuditLog.details.like(f"%Doctor: {s.doctor_id},%"), AuditLog.details.like(f"%Doctor: {s.doctor_id}")),
+    ).order_by(AuditLog.created_at).all()
+    out, requested = [], None
+    for r in rows:
+        m = re.match(r"Event: (\w+)", r.details or "")
+        kind = m and _KINDS.get(m.group(1))
+        if not kind:
+            continue
+        if kind == "REQUESTED":
+            if r.created_at <= s.created_at + timedelta(minutes=1):
+                requested = r  # keep only the request that led to this session
+            continue
+        if r.created_at < s.created_at - timedelta(minutes=1):
+            continue
+        count = None
+        if kind == "OPENED":
+            c = re.search(r"Count: (\d+)", r.details); count = int(c.group(1)) if c else None
+        elif kind == "SHARED":
+            c = re.search(r"Granted (\d+) reports", r.details); count = int(c.group(1)) if c else None
+            if count == 0:
+                continue
+        elif kind == "STOPPED":
+            count = 1
+        out.append({"at": r.created_at, "kind": kind, "count": count})
+    if requested:
+        out.insert(0, {"at": requested.created_at, "kind": "REQUESTED", "count": None})
+    if not any(e["kind"] == "ALLOWED" for e in out):
+        out.insert(1 if requested else 0, {"at": s.created_at, "kind": "ALLOWED", "count": None})
+    if status == "EXPIRED":
+        out.append({"at": s.expires_at, "kind": "EXPIRED", "count": None})
+    elif status == "REVOKED" and not any(e["kind"] == "REVOKED" for e in out):
+        out.append({"at": s.revoked_at, "kind": "REVOKED", "count": None})
+    return out
 
 @router.get("/history", response_model=List[HistoryEntry])
 def get_access_history(
@@ -102,7 +155,8 @@ def get_access_history(
                  "report_id": mr.id,
                  "report_name": mr.filename,
                  "accessed": True,
-                 "access_type": atype
+                 "access_type": atype,
+                 "label": f"{mr.record_type or 'Record'} · {(d := mr.report_date or mr.created_at).day} {d:%b %Y}",
              })
 
         # Fetch Reason from Audit Log (Heuristic)
@@ -130,7 +184,8 @@ def get_access_history(
             "start_time": s.created_at,
             "end_time": s.expires_at,
             "status": status,
-            "reports": reports_list
+            "reports": reports_list,
+            "events": _session_events(db, s, status, now),
         })
 
 

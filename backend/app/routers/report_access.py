@@ -77,10 +77,14 @@ def revoke_report_access(
 ):
     service = ReportAccessService(db)
     
-    # Verify session ownership
+    # Same check as grant: the patient, or a family caregiver allowed to approve access for them
     session = db.query(ActiveAccessSession).filter(ActiveAccessSession.id == body.session_id).first()
-    if not session or session.patient_id != user.id:
-         raise HTTPException(status_code=403, detail="Invalid session ownership")
+    if not session:
+        raise HTTPException(status_code=403, detail="Invalid session ownership")
+    try:
+        acting_patient(db, user, session.patient_id, "APPROVE_ACCESS")
+    except HTTPException:
+        raise HTTPException(status_code=403, detail="Invalid session ownership")
 
     success = service.revoke_report_access(body.session_id, body.report_id, user.id)
     if not success:

@@ -3,7 +3,7 @@ import { router, Tabs, useFocusEffect } from "expo-router";
 import { useWindowDimensions } from "react-native";
 import { useSession } from "@/lib/session";
 import GlassTabBar from "@/components/GlassTabBar";
-import { RequestPopup, type RequestItem } from "@/components/HomeLive";
+import { RequestPopup, requestWatch, type RequestItem } from "@/components/HomeLive";
 import { WIDE } from "@/components/ui";
 
 export default function AppTabs() {
@@ -25,8 +25,9 @@ export default function AppTabs() {
       if (fresh) { popped.current.add(fresh.id); setPopup(fresh); }
     });
     load();
+    requestWatch.refresh = load;
     const t = setInterval(load, 10000);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); requestWatch.refresh = () => {}; };
   }, [request]));
 
   // Fresh sign-ups land on the (skippable) profile step once
