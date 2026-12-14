@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 import { Button, Group, LargeTitle, Muted, Row, ui } from "@/components/ui";
+import { SkeletonCard, SkeletonRows } from "@/components/Loading";
 import WelcomeTour from "@/components/WelcomeTour";
 
 type Profile = {
@@ -28,8 +29,10 @@ export default function ProfileScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [cardReady, setCardReady] = useState<boolean | null>(null);
   const load = useCallback(() => {
     request<Profile>("/user/me/profile").then(setProfile).catch(() => {});
+    request<{ ready?: boolean }>("/api/emergency-qr/me").then((c) => setCardReady(!!c.ready)).catch(() => {});
     Promise.all([request<unknown[]>("/family/members").catch(() => []), request<unknown[]>("/family/caring-for").catch(() => [])])
       .then(([h, c]) => setFamily({ helpers: h.length, caring: c.length }));
   }, [request]);
@@ -71,6 +74,7 @@ export default function ProfileScreen() {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={[ui.content, { maxWidth: 760 }]} keyboardShouldPersistTaps="handled">
       <LargeTitle title="Profile" />
+      {!profile && <><SkeletonCard lines={1} /><SkeletonRows count={4} /><SkeletonRows count={3} /></>}
       {profile && (
         <>
           <View style={styles.head}>
@@ -113,6 +117,8 @@ export default function ProfileScreen() {
 
           <Group label="Health" footer="A short history from your reports that you can share with a doctor.">
             <Row title="Health profile" subtitle="Blood group, allergies, conditions, medicines" left={<Icon name="heart" bg={colors.danger} />} onPress={() => router.push("/complete-profile")} />
+            <Row title="Emergency card" subtitle={cardReady === false ? "Fill your health profile first" : cardReady ? "Ready · QR for responders" : undefined}
+              left={<Icon name="medkit" bg={colors.danger} />} onPress={() => router.push("/emergency")} />
             <Row title="Health history" subtitle="AI summary of your records" left={<Icon name="sparkles" bg={colors.ai} />} onPress={() => router.push("/health-history")} last />
           </Group>
 
@@ -128,8 +134,7 @@ export default function ProfileScreen() {
           </Group>
 
           <Group label="Records">
-            <Row title="Recently deleted" left={<Icon name="trash" bg="#78909c" />} onPress={() => router.push("/deleted")} />
-            <Row title="Emergency card" left={<Icon name="medkit" bg={colors.danger} />} onPress={() => router.push("/emergency")} last />
+            <Row title="Recently deleted" left={<Icon name="trash" bg="#78909c" />} onPress={() => router.push("/deleted")} last />
           </Group>
 
           <Group>

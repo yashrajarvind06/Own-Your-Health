@@ -13,6 +13,7 @@ def build_doctor_directory(users: list) -> list[dict]:
             "hpr_id": user.registry_id,
             "specialization": profile["specialization"] if profile else None,
             "hospital": profile["hospital"] if profile else None,
+            "area": profile.get("area") if profile else None,
             "experience": profile["experience"] if profile else 0,
             "qualification": profile["qualification"] if profile else None,
             "verified": profile is not None,

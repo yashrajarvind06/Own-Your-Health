@@ -3,15 +3,15 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type Vi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/lib/theme";
 
-// Press feedback for every tappable surface: a slight shrink and dim that eases in on the web app
+// Press feedback for every tappable surface: shrink to 0.96, then spring back past 1 and settle (the overshoot curve)
 // (react-native-web supports CSS transitions); native shows the same pressed state without the ease.
 const ease = Platform.OS === "web"
-  ? ({ transitionProperty: "transform, opacity, background-color", transitionDuration: "120ms", transitionTimingFunction: "cubic-bezier(.2,.8,.2,1)" } as any)
+  ? ({ transitionProperty: "transform, opacity, background-color", transitionDuration: "220ms", transitionTimingFunction: "cubic-bezier(.34,1.56,.64,1)" } as any)
   : null;
 /** Style for a Pressable's pressed state. "scale" for buttons, tiles and cards; "highlight" for list rows. */
 export const pressFx = (pressed: boolean, kind: "scale" | "highlight" = "scale") => [
   ease,
-  pressed && (kind === "scale" ? { transform: [{ scale: 0.97 }], opacity: 0.85 } : { backgroundColor: "#eef2f7" }),
+  pressed && (kind === "scale" ? { transform: [{ scale: 0.96 }], opacity: 0.92 } : { backgroundColor: "#eef2f7" }),
 ];
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {

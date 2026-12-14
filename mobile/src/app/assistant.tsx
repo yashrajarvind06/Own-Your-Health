@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 import { Chip, Muted } from "@/components/ui";
+import { AiSteps, FadeIn } from "@/components/Loading";
 
 type Msg = { from: "me" | "bot"; text: string; records?: { id: number; record_type: string; record_date: string; one_line_summary: string }[] };
 
@@ -56,7 +57,7 @@ export default function Assistant() {
             ))}
           </View>
         ))}
-        {busy && <Muted>Looking it up…</Muted>}
+        {busy && <FadeIn><AiSteps compact every={1300} steps={["Reading your records", "Finding what matches", "Writing the answer"]} /></FadeIn>}
         {msgs.length === 1 && (
           <View style={styles.suggest}>{SUGGESTIONS.map((s) => <Chip key={s} label={s} on={false} onPress={() => ask(s)} />)}</View>
         )}

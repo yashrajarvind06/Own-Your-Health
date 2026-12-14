@@ -9,6 +9,7 @@ import { colors, purposeLabel } from "@/lib/theme";
 import { AlertBanner, LiveAccess, NotificationsSheet, type AlertItem, type LiveSession } from "@/components/HomeLive";
 import SummaryCard, { type Summary } from "@/components/SummaryCard";
 import { Muted, pressFx, ui, WIDE } from "@/components/ui";
+import { FadeIn, Skeleton, SkeletonCard } from "@/components/Loading";
 import CoachMarks, { type CoachStep } from "@/components/CoachMarks";
 
 type ViewRef = ComponentRef<typeof View>;
@@ -143,8 +144,8 @@ export default function Home() {
   const insets = useSafeAreaInsets(); // Home has no header bar, so keep clear of the notch/status bar
   const [name, setName] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
-  const [latest, setLatest] = useState<Rec | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const [latest, setLatest] = useState<Rec | null | undefined>(undefined); // undefined = still loading
+  const [summary, setSummary] = useState<Summary | null | undefined>(undefined);
   const [insights, setInsights] = useState<{ enabled: boolean; alerts: string[] } | null>(null);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [live, setLive] = useState<LiveSession[]>([]);
@@ -189,8 +190,8 @@ export default function Home() {
       tipsStarted.current = true;
       setTimeout(() => setTipsOpen(true), 600); // let Home lay out first, so the tips can find their buttons
     }).catch(() => {});
-    request<Rec[]>("/reports/my").then((r) => setLatest(r[0] ?? null)).catch(() => {});
-    request<Summary>("/reports/summary").then(setSummary).catch(() => {});
+    request<Rec[]>("/reports/my").then((r) => setLatest(r[0] ?? null)).catch(() => setLatest(null));
+    request<Summary>("/reports/summary").then(setSummary).catch(() => setSummary(null));
     request<{ enabled: boolean; alerts: string[] }>("/reports/insights").then(setInsights).catch(() => {});
   }, [request]));
 
@@ -291,7 +292,7 @@ export default function Home() {
           </View>
           <View style={styles.pill}><Text style={styles.pillText}>{pending.length > 1 ? `${pending.length} to review` : "Review"}</Text></View>
         </Pressable>
-      ) : latest ? (
+      ) : latest === undefined ? <SkeletonCard /> : latest ? (
         <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => router.push("/records")} accessibilityRole="button">
           <View style={[styles.docAvatar, { backgroundColor: "#e8f5e9" }]}><Ionicons name="document-text" size={22} color={colors.ok} /></View>
           <View style={{ flex: 1 }}>
@@ -312,7 +313,9 @@ export default function Home() {
         <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => setFullSnapshot(true)} accessibilityRole="button">
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.cardTitle}>Your health snapshot</Text>
-            <Text style={styles.cardMeta} numberOfLines={3}>{summary?.overview ?? "Upload records to build your snapshot."}</Text>
+            {summary === undefined
+              ? <View style={{ gap: 6, marginTop: 4 }}><Skeleton w="95%" h={12} /><Skeleton w="70%" h={12} /></View>
+              : <Text style={styles.cardMeta} numberOfLines={3}>{summary?.overview ?? "Upload records to build your snapshot."}</Text>}
           </View>
           <LinearGradient colors={["#ffebee", "#ffcdd2"]} style={styles.heart}><Ionicons name="heart" size={34} color="#e53935" /></LinearGradient>
         </Pressable>
@@ -347,11 +350,11 @@ export default function Home() {
     <ScrollView style={ui.screen} contentContainerStyle={[ui.content, { paddingTop: insets.top + 12 }]}>
       {wide ? (
         <View style={styles.columns}>
-          <View style={{ flex: 3 }}>{leftCol}</View>
-          <View style={{ flex: 2, paddingTop: 70 }}>{rightCol}</View>
+          <FadeIn style={{ flex: 3 }}>{leftCol}</FadeIn>
+          <FadeIn delay={80} style={{ flex: 2, paddingTop: 70 }}>{rightCol}</FadeIn>
         </View>
       ) : (
-        <>{leftCol}{rightCol}</>
+        <><FadeIn>{leftCol}</FadeIn><FadeIn delay={80}>{rightCol}</FadeIn></>
       )}
       <QrSheet visible={qrOpen} onClose={() => setQrOpen(false)} qr={qr} setQr={setQr} />
       <NotificationsSheet visible={notifOpen} onClose={() => setNotifOpen(false)} alerts={alerts} pending={pending} />

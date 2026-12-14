@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
@@ -7,6 +7,7 @@ import { useSession } from "@/lib/session";
 import { absoluteUrl } from "@/lib/api";
 import { colors, trustBadge } from "@/lib/theme";
 import { Button, Group, Muted, Row, Segmented } from "./ui";
+import { AiSteps, FadeIn, SkeletonRows } from "./Loading";
 import { AiChip, AiDetailsView, StatusPill, flagged, type AiDetails } from "./AiSummary";
 
 export type Record_ = {
@@ -111,7 +112,7 @@ function RecordSheet({ record, own, onClose, onDelete, onUpdated }: {
         <ScrollView contentContainerStyle={{ gap: 14, paddingTop: 12, paddingBottom: 34 }}>
           {tab === "ai" && (
             record.ai_status === "PENDING" || busy ? (
-              <View style={styles.pending}><ActivityIndicator color={colors.ai} /><Text style={styles.pendingText}>Reading the document and writing a summary…</Text></View>
+              <AiSteps title="Writing your AI summary" steps={["Opening your document", "Reading the text", "Finding test values", "Writing the summary", "Final check"]} />
             ) : record.ai_details ? (
               <>
                 <AiDetailsView details={record.ai_details} />
@@ -185,6 +186,7 @@ export default function RecordTimeline({ patientId, header }: { patientId?: numb
   const [open, setOpen] = useState<Record_ | null>(null);
   const [undo, setUndo] = useState<Record_ | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false); // false until the first answer, so the skeleton shows instead of "No records yet"
   const [error, setError] = useState<string | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const own = !patientId;
@@ -198,6 +200,7 @@ export default function RecordTimeline({ patientId, header }: { patientId?: numb
       setError(e.message);
     } finally {
       setLoading(false);
+      setLoaded(true);
     }
   }, [request, patientId]);
 
@@ -274,7 +277,7 @@ export default function RecordTimeline({ patientId, header }: { patientId?: numb
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && loaded} onRefresh={load} />}>
         {header}
         <Segmented options={FILTERS} value={filter} onChange={setFilter} />
         {pending > 0 && (
@@ -288,15 +291,16 @@ export default function RecordTimeline({ patientId, header }: { patientId?: numb
           </View>
         )}
         {error && <Text style={{ color: colors.danger }}>{error}</Text>}
-        {!loading && visible.length === 0 && !error && (
+        {!loaded && !error && <><SkeletonRows count={3} /><SkeletonRows count={2} /></>}
+        {loaded && !loading && visible.length === 0 && !error && (
           <View style={styles.empty}>
             <Ionicons name="folder-open-outline" size={56} color={colors.primary} />
             <Text style={styles.emptyTitle}>{records.length ? "Nothing in this category" : "No records yet"}</Text>
             <Muted>{own ? "Add a prescription, lab report or scan to start your health timeline." : "Records shared with you will appear here."}</Muted>
           </View>
         )}
-        {months.map((m) => (
-          <Group key={m.label} label={m.label}>{m.items.map((r, i) => row(r, i, m.items))}</Group>
+        {months.map((m, i) => (
+          <FadeIn key={m.label} delay={Math.min(i, 4) * 50}><Group label={m.label}>{m.items.map((r, j) => row(r, j, m.items))}</Group></FadeIn>
         ))}
         {older.length > 0 && (
           <>

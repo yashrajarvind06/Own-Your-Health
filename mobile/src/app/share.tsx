@@ -6,6 +6,7 @@ import { useSession } from "@/lib/session";
 import { API_BASE } from "@/lib/api";
 import { colors } from "@/lib/theme";
 import { Button, Card, Chip, Heading, Muted, ui } from "@/components/ui";
+import { SkeletonRows } from "@/components/Loading";
 
 type Rec = { id: number; record_type: string; record_date: string; one_line_summary: string };
 type Link = { id: number; token: string; report_count: number; note: string | null; expires_at: string; view_count: number; last_viewed_at: string | null };
@@ -22,6 +23,7 @@ export default function ShareRecords() {
   const q = patientId ? `?patient_id=${patientId}` : "";
   const { request } = useSession();
   const [records, setRecords] = useState<Rec[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [links, setLinks] = useState<Link[]>([]);
   const [selected, setSelected] = useState<number[]>(select ? [Number(select)] : []); // preselected from a record's Share action
   const [duration, setDuration] = useState("1d");
@@ -31,7 +33,7 @@ export default function ShareRecords() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    request<Rec[]>(`/reports/my${q}`).then(setRecords).catch(() => {});
+    request<Rec[]>(`/reports/my${q}`).then(setRecords).catch(() => {}).finally(() => setLoaded(true));
     request<Link[]>(`/share-links${q}`).then(setLinks).catch(() => {});
   }, [request, q]);
   useFocusEffect(load);
@@ -82,7 +84,8 @@ export default function ShareRecords() {
       )}
 
       <Heading>1. Choose records</Heading>
-      {records.length === 0 && <Muted>No records to share yet.</Muted>}
+      {!loaded && <SkeletonRows count={3} label={false} />}
+      {loaded && records.length === 0 && <Muted>No records to share yet.</Muted>}
       {records.map((r) => {
         const on = selected.includes(r.id);
         return (

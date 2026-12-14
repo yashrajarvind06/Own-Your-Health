@@ -133,6 +133,13 @@ def create_app() -> FastAPI:
             print("SUCCESS: public tables locked to the backend (RLS on, no API-role grants).")
         except Exception as lock_err:
             print(f"ERROR: could not lock down public tables, data may be exposed: {lock_err}")
+        try:
+            from .services.health_profile import backfill_sql
+            with engine.begin() as conn:
+                filled = sum(conn.execute(text(sql)).rowcount for sql in backfill_sql())
+            print(f"SUCCESS: health profile and emergency card synced ({filled} empty fields filled).")
+        except Exception as sync_err:
+            print(f"WARNING: could not sync health profiles with emergency cards: {sync_err}")
 
     except Exception as e:
         print(f"Warning: Database tables may already exist. Startup continued. Error: {e}")

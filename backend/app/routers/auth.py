@@ -3,6 +3,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 from ..database import SessionLocal
 from ..models import EmergencyQRProfile, User, PatientProfile
+from ..services.health_profile import sync_to_card
 from ..schemas import RegisterRequest, LoginRequest, TokenResponse, PatientProfileUpdate, PatientProfileResponse, UserResponse
 from ..auth import get_password_hash, verify_password, create_access_token, get_current_user
 from ..services.registry import REGISTRY_BY_ROLE, verify_user
@@ -91,8 +92,10 @@ def update_profile(body: PatientProfileUpdate, user: User = Depends(get_current_
     if not profile:
         profile = PatientProfile(user_id=user.id)
         db.add(profile)
-    for field, value in body.model_dump(exclude_unset=True).items():
+    changes = body.model_dump(exclude_unset=True)
+    for field, value in changes.items():
         setattr(profile, field, value)
+    sync_to_card(db, user, changes)  # same details on the emergency card
     db.commit()
     db.refresh(profile)
     return PatientProfileResponse(

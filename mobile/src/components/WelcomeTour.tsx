@@ -75,7 +75,7 @@ export default function WelcomeTour({ visible, onClose }: { visible: boolean; on
     if (!visible) return;
     setI(0);
     enter.setValue(0); swap.setValue(1);
-    Animated.timing(enter, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+    Animated.timing(enter, { toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
   }, [visible, enter, swap, native]);
 
   const go = (n: number) => {
@@ -83,7 +83,7 @@ export default function WelcomeTour({ visible, onClose }: { visible: boolean; on
     dir.current = n > i ? 1 : -1;
     setI(n);
     swap.setValue(0);
-    Animated.timing(swap, { toValue: 1, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+    Animated.timing(swap, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
   };
 
   const move = still ? 0 : 1;
