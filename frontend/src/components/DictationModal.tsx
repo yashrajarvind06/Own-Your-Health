@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText, Mic, Plus, Square, Trash2 } from "lucide-react";
-import { api, apiForm } from "../api";
+import { apiForm } from "../api";
 import { Button } from "./ui/Button";
 
 type Med = { name: string; dose: string; frequency: string; duration: string; notes: string };
@@ -69,6 +69,7 @@ export default function DictationModal({ patientId, patientName, onClose, onSave
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const recorder = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
+  const audio = useRef<Blob | null>(null); // saved with the note so it can be played back
 
   useEffect(() => () => recorder.current?.cancel(), []);
   useEffect(() => {
@@ -93,6 +94,7 @@ export default function DictationModal({ patientId, patientName, onClose, onSave
     const wav = recorder.current?.stop();
     recorder.current = null;
     if (!wav) return;
+    audio.current = wav;
     setStage("transcribing");
     try {
       const form = new FormData();
@@ -112,6 +114,7 @@ export default function DictationModal({ patientId, patientName, onClose, onSave
   }
 
   function typeInstead() {
+    audio.current = null;
     setNote({ transcript: "", medicines: kind === "prescription" ? [{ ...EMPTY_MED }] : [], advice: [], follow_up: "" });
     setAdviceText("");
     setError(null);
@@ -125,14 +128,14 @@ export default function DictationModal({ patientId, patientName, onClose, onSave
     setSaving(true);
     setError(null);
     try {
-      await api("/reports/dictation/save", {
-        method: "POST",
-        body: JSON.stringify({
-          patient_id: patientId, kind, record_date: recordDate,
-          medicines: note.medicines.filter((m) => m.name.trim()),
-          advice: adviceText.split("\n"), follow_up: note.follow_up,
-        }),
-      });
+      const form = new FormData();
+      form.append("note", JSON.stringify({
+        patient_id: patientId, kind, record_date: recordDate, transcript: note.transcript,
+        medicines: note.medicines.filter((m) => m.name.trim()),
+        advice: adviceText.split("\n"), follow_up: note.follow_up,
+      }));
+      if (audio.current) form.append("audio", audio.current, "voice-note.wav");
+      await apiForm("/reports/dictation/save", form);
       onSaved(kind === "prescription" ? "Prescription saved to the patient's records." : "Advice saved to the patient's records.");
     } catch (e: any) {
       setError(e.message || "Couldn't save the note.");

@@ -107,8 +107,21 @@ def serialize(r: MedicalReport, with_url: bool = True) -> dict:
         "blockchain_tx": r.blockchain_tx,
         "deleted_at": r.deleted_at.isoformat() if r.deleted_at else None,
         "presigned_url": file_url(r.file_key) if with_url else None,
+        "dictation": r.dictation,
+        "has_audio": bool(r.audio_key),
         "created_at": r.created_at.isoformat() if r.created_at else None,
     }
+
+
+def put_file(key: str, data: bytes, mime: str) -> str:
+    """Writes to local storage (OCR reads it there, and it is the backup copy) and to S3 when configured."""
+    path = Path("storage") / key
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    s3, bucket = get_s3()
+    if s3:
+        s3.put_object(Bucket=bucket, Key=key, Body=data, ContentType=mime)
+    return key
 
 
 def store_report(
@@ -136,13 +149,7 @@ def store_report(
 
     digest = sha256(data).hexdigest()
     safe_name = Path(file.filename or "upload").name
-    key = f"reports/{patient_id}/{datetime.utcnow().timestamp()}_{safe_name}"
-    path = Path("storage") / key
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)  # kept locally too: OCR reads it, and it is the backup copy
-    s3, bucket = get_s3()
-    if s3:
-        s3.put_object(Bucket=bucket, Key=key, Body=data, ContentType=file.content_type)
+    key = put_file(f"reports/{patient_id}/{datetime.utcnow().timestamp()}_{safe_name}", data, file.content_type)
 
     report_id = (report_id or "").strip() or f"REC-{uuid.uuid4().hex[:8].upper()}"
     rec = MedicalReport(

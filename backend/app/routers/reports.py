@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 from starlette.datastructures import Headers
 
@@ -18,7 +18,7 @@ from app.services.file_urls import file_url
 from app.services.log_service import LogService
 from app.services.registry import normalize_abha
 from app.services.assistant import answer as assistant_answer
-from app.services.records import RECORD_TYPES, health_insights, patient_summary, queue_summaries, serialize, start_processing, store_report, summarize_report
+from app.services.records import RECORD_TYPES, put_file, health_insights, patient_summary, queue_summaries, serialize, start_processing, store_report, summarize_report
 from app.services.report_access_service import ReportAccessService
 from app.services.misuse import record_denied_doctor_access, record_doctor_access
 
@@ -102,6 +102,7 @@ class DictatedMedicine(BaseModel):
 class DictationNote(BaseModel):
     patient_id: int
     kind: str = "prescription"  # prescription | advice
+    transcript: str = ""
     record_date: Optional[date] = None
     medicines: List[DictatedMedicine] = []
     advice: List[str] = []
@@ -110,13 +111,26 @@ class DictationNote(BaseModel):
 
 @router.post("/dictation/save")
 def save_dictation(
-    body: DictationNote,
-    background: BackgroundTasks,
+    note: str = Form(...),  # DictationNote as JSON, sent beside the recording
+    audio: Optional[UploadFile] = File(None),
     user: User = Depends(require_role("doctor")),
     db: Session = Depends(get_db),
 ):
-    """The doctor's reviewed note becomes a doctor-verified PDF record in the patient's timeline."""
+    """The doctor's reviewed note becomes a doctor-verified PDF record in the patient's timeline.
+    The recording and the note are kept with it so the doctor can play it back."""
+    try:
+        body = DictationNote.model_validate_json(note)
+    except ValidationError as e:
+        raise HTTPException(status_code=422, detail=e.errors()[0]["msg"])
     patient = _require_doctor_patient(db, user, body.patient_id)
+    recording = None
+    if audio is not None:
+        mime = (audio.content_type or "").split(";")[0]
+        if mime not in dictation.AUDIO_MIME:
+            raise HTTPException(status_code=415, detail="Send the recording as WAV, WebM, OGG, MP4 or MP3 audio")
+        recording = audio.file.read()
+        if len(recording) > 15 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Recording is too long; keep it under 5 minutes")
     if body.kind not in dictation.KINDS:
         raise HTTPException(status_code=422, detail="kind must be prescription or advice")
     note = {
@@ -134,8 +148,13 @@ def save_dictation(
                       headers=Headers({"content-type": "application/pdf"}))
     rec = store_report(db, patient_id=body.patient_id, uploader=user, uploaded_by="DOCTOR", file=file,
                        record_type=dictation.KINDS[body.kind], record_date=day, summary=dictation.one_line(body.kind, note))
+    rec.dictation = {"kind": body.kind, "transcript": body.transcript.strip(), **note}
+    if recording:
+        rec.audio_key = put_file(f"reports/{body.patient_id}/{datetime.utcnow().timestamp()}_voice-note.wav", recording, mime)
+    # The note is already structured and reviewed by the doctor: no OCR or AI pass over our own PDF
+    rec.ai_status = "DONE"
+    db.commit()
     _open_to_author(db, user, rec)
-    start_processing(db, background, rec)
     return serialize(rec, with_url=False)
 
 
@@ -325,7 +344,7 @@ def list_reports(patient_id: int, doctor: User = Depends(require_role("doctor"))
     for r in items:
         row = serialize(r, with_url=False)
         if not has_access:
-            for k in ("summary", "user_summary", "one_line_summary", "vitals", "ai_summary", "ai_details"):
+            for k in ("summary", "user_summary", "one_line_summary", "vitals", "ai_summary", "ai_details", "dictation"):
                 row[k] = None
         out.append(row)
     out.sort(key=lambda r: r["record_date"], reverse=True)
@@ -433,7 +452,8 @@ def access_reports(
         url = file_url(r.file_key)
         results.append({
             "id": r.id,
-            "url": url
+            "url": url,
+            "audio_url": file_url(r.audio_key) if r.audio_key else None,  # a voice note's recording, same check and log as the file
         })
         filenames.append(r.filename)
 

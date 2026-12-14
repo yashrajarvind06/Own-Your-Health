@@ -85,6 +85,8 @@ def create_app() -> FastAPI:
                 conn.execute(text("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS report_date TIMESTAMP"))
                 conn.execute(text("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS ai_summary VARCHAR(300)"))
                 conn.execute(text("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS ai_details JSON"))
+                conn.execute(text("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS dictation JSON"))
+                conn.execute(text("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS audio_key VARCHAR(500)"))
                 conn.execute(text("ALTER TABLE medical_reports ADD COLUMN IF NOT EXISTS ai_status VARCHAR(12)"))
                 # a restart drops queued summaries, and FAILED means Gemini was down: queue both again
                 conn.execute(text("UPDATE medical_reports SET ai_status = NULL WHERE ai_status IN ('PENDING', 'FAILED')"))

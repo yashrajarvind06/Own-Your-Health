@@ -133,6 +133,8 @@ class MedicalReport(Base):
     deleted_at = Column(DateTime, nullable=True)  # soft delete: restorable backup
     ai_summary = Column(String(300), nullable=True)  # Gemini one-liner
     ai_details = Column(JSON, nullable=True)  # Gemini summary, values, takeaways, discuss
+    dictation = Column(JSON, nullable=True)  # a doctor's voice note as saved: transcript, medicines, advice, follow-up
+    audio_key = Column(String(500), nullable=True)  # its recording, in the same private storage as the file
     ai_status = Column(String(12), nullable=True)  # PENDING | DONE | FAILED; NULL = not generated
     created_at = Column(DateTime, default=datetime.utcnow)
 

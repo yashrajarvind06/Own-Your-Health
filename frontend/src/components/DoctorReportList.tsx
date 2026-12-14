@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 import { api, fileUrl } from "../api";
 import { Button } from "./ui/Button";
-import { Lock, FileText, XCircle, Clock, Timer, Ban } from "lucide-react";
+import { Lock, FileText, XCircle, Clock, Timer, Ban, Mic } from "lucide-react";
 import { ACCESS_PURPOSES } from "../purposes";
+import VoiceNote, { type Dictation } from "./VoiceNote";
 import { AiChip, AiValues, CompareModal, PatientSummaryPanel, ReportNotes, TrustBadge, type AiDetails, type CompareItem } from "./DoctorRecordTools";
 
 type ReportStatus = "LOCKED" | "UNLOCKED" | "PENDING" | "DENIED" | "REVOKED" | "EXPIRED";
@@ -21,6 +22,8 @@ type ReportItem = CompareItem & {
     relevant?: boolean;
     ai_summary?: string | null;
     ai_details?: AiDetails | null;
+    dictation?: Dictation | null;
+    has_audio?: boolean;
 };
 
 export default function DoctorReportList({ patientId, sessionId, showSummary = true }: DoctorReportListProps) {
@@ -234,7 +237,8 @@ export default function DoctorReportList({ patientId, sessionId, showSummary = t
                             {temp ? <Timer size={12} /> : pill.icon}{temp ? `Temporary · ${getTimeRemaining(accessInfo?.expires_at || "")}` : pill.label}
                         </span>
                         <TrustBadge badge={r.trust_badge} />
-                        {r.ai_summary && <AiChip />}
+                        {r.has_audio ? <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white"><Mic size={12} />Voice note</span>
+                            : r.ai_summary && <AiChip />}
                     </div>
                 </div>
                 {status === "LOCKED" && !compareMode && (
@@ -284,7 +288,10 @@ export default function DoctorReportList({ patientId, sessionId, showSummary = t
                             </div>
                             <TrustBadge badge={selected.trust_badge} />
                             {selected.one_line_summary && <p className="text-slate-700">{selected.one_line_summary}</p>}
-                            {selected.ai_details && (
+                            {selected.dictation && (
+                                <VoiceNote reportId={selected.id} note={selected.dictation} hasAudio={!!selected.has_audio} canPlay={selectedStatus === "UNLOCKED"} />
+                            )}
+                            {selected.ai_details && !selected.dictation && (
                                 <div className="space-y-3 rounded-xl bg-violet-50/60 p-3">
                                     <AiChip />
                                     <p className="text-slate-800">{selected.ai_details.summary}</p>
