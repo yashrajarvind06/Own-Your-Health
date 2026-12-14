@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Html5QrcodeScanner } from "html5-qrcode";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, BadgeCheck, Clock3, Inbox, LogOut, QrCode, ScanLine, ScrollText, Search, ShieldCheck, Upload, UserRound, Users } from "lucide-react";
+import { AlertTriangle, BadgeCheck, Clock3, EyeOff, Inbox, LogOut, Mic, QrCode, ScanLine, ScrollText, Search, ShieldCheck, Upload, UserRound, Users } from "lucide-react";
+import DictationModal from "../components/DictationModal";
 import { useAuth } from "../context/AuthContext";
 import { api, apiForm } from "../api";
 import DoctorNotifications from "../components/DoctorNotifications";
@@ -85,6 +86,8 @@ export default function DoctorDashboard() {
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const [incomingCount, setIncomingCount] = useState(0);
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [pastPatient, setPastPatient] = useState<PatientHistoryRow | null>(null);
+  const [dictationFor, setDictationFor] = useState<{ patient_id: number; patient_name: string } | null>(null);
 
   const selectedSession = useMemo(
     () => activeSessions.find((row) => row.patient_id === selectedPatientId) ?? null,
@@ -121,7 +124,10 @@ export default function DoctorDashboard() {
   async function loadHistoryPatients() {
     try {
       const res = await api("/doctor/patients/history");
-      setHistoryPatients(Array.isArray(res) ? res.filter((row: PatientHistoryRow) => !row.is_active) : []);
+      const rows: PatientHistoryRow[] = Array.isArray(res) ? res.filter((row: PatientHistoryRow) => !row.is_active) : [];
+      setHistoryPatients(rows);
+      // A past patient who shares again moves to "Active now"; close their past view
+      setPastPatient((cur) => (cur && rows.some((r) => r.patient_id === cur.patient_id) ? cur : null));
     } catch (error: any) {
       pushToast(error.message || "Failed to load past patients", "error");
     }
@@ -224,6 +230,7 @@ export default function DoctorDashboard() {
         }),
       });
       setSelectedPatientId(patientId);
+      setPastPatient(null);
       setScanOpen(false);
       pushToast("Access request sent. Waiting for patient approval.");
       await Promise.all([loadActiveSessions(), loadOutgoing()]);
@@ -424,7 +431,7 @@ export default function DoctorDashboard() {
               {activeSessions.filter((s) => match(s.patient_name)).map((s) => {
                 const on = s.patient_id === selectedPatientId;
                 return (
-                  <button key={s.patient_id} type="button" onClick={() => setSelectedPatientId(s.patient_id)} aria-current={on ? "true" : undefined}
+                  <button key={s.patient_id} type="button" onClick={() => { setPastPatient(null); setSelectedPatientId(s.patient_id); }} aria-current={on && !pastPatient ? "true" : undefined}
                     className={`relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${focusRing} ${on ? "bg-blue-50" : "hover:bg-slate-100"}`}>
                     {on && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-blue-600" aria-hidden />}
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">{initials(s.patient_name)}</span>
@@ -449,25 +456,60 @@ export default function DoctorDashboard() {
               ))}
 
               {historyPatients.length > 0 && groupLabel("Past", historyPatients.length)}
-              {historyPatients.filter((p) => match(p.patient_name)).map((p) => (
-                <div key={p.patient_id} className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-100">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-semibold text-slate-600">{initials(p.patient_name)}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">{p.patient_name}</span>
-                    <span className="block text-sm text-slate-500">Last seen {fmtDate(p.last_accessed_at)}</span>
-                  </span>
-                  <button type="button" onClick={() => setUploadPatient({ patient_id: p.patient_id, patient_name: p.patient_name })} aria-label={`Upload a report for ${p.patient_name}`} title="Upload report"
-                    className={`cursor-pointer rounded-lg p-2.5 text-slate-500 hover:bg-white hover:text-blue-700 ${focusRing}`}>
-                    <Upload className="h-4 w-4" />
-                  </button>
-                </div>
-              ))}
+              {historyPatients.filter((p) => match(p.patient_name)).map((p) => {
+                const on = pastPatient?.patient_id === p.patient_id;
+                return (
+                  <div key={p.patient_id} className={`relative flex items-center rounded-lg transition-colors ${on ? "bg-blue-50" : "hover:bg-slate-100"}`}>
+                    {on && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-blue-600" aria-hidden />}
+                    <button type="button" onClick={() => setPastPatient(p)} aria-current={on ? "true" : undefined}
+                      className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left ${focusRing}`}>
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-semibold text-slate-600">{initials(p.patient_name)}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className={`block truncate text-[15px] font-semibold ${on ? "text-blue-900" : ""}`}>{p.patient_name}</span>
+                        <span className="block text-sm text-slate-500">Last seen {fmtDate(p.last_accessed_at)}</span>
+                      </span>
+                    </button>
+                    <button type="button" onClick={() => setDictationFor({ patient_id: p.patient_id, patient_name: p.patient_name })} aria-label={`Record a note for ${p.patient_name}`} title="Record a note"
+                      className={`mr-1 cursor-pointer rounded-lg p-2.5 text-slate-500 hover:bg-white hover:text-blue-700 ${focusRing}`}>
+                      <Mic className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
           {/* Patient detail, or today's overview when no patient is open */}
           <main className="p-4 lg:overflow-y-auto lg:px-8 lg:py-7">
-            {!sessionActive || !selectedSession || !selectedSessionId ? (
+            {pastPatient ? (
+              <div className="mx-auto max-w-3xl space-y-5">
+                <header className="rounded-2xl border border-slate-200 bg-white p-5">
+                  <div className="flex flex-wrap items-start gap-4">
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-slate-200 text-lg font-semibold text-slate-600">{initials(pastPatient.patient_name)}</span>
+                    <div className="min-w-0 flex-1">
+                      <h1 className="text-2xl font-medium tracking-[-0.03em]">{pastPatient.patient_name}</h1>
+                      <p className="mt-0.5 text-[15px] text-slate-600">Past patient · last seen {fmtDate(pastPatient.last_accessed_at)}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button onClick={() => setDictationFor({ patient_id: pastPatient.patient_id, patient_name: pastPatient.patient_name })}>
+                        <Mic className="mr-2 h-4 w-4" aria-hidden />Record note
+                      </Button>
+                      <Button variant="outline" onClick={() => setUploadPatient({ patient_id: pastPatient.patient_id, patient_name: pastPatient.patient_name })}>
+                        <Upload className="mr-2 h-4 w-4" aria-hidden />Upload report
+                      </Button>
+                    </div>
+                  </div>
+                </header>
+                <section className="flex flex-col items-start gap-5 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center">
+                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-slate-100"><EyeOff className="h-7 w-7 text-slate-600" aria-hidden /></span>
+                  <div className="flex-1">
+                    <h2 className="text-lg font-semibold">Their records are hidden</h2>
+                    <p className="mt-1 text-[15px] text-slate-600">Access ended, so you can't see their records now. You can still add a prescription, advice or a report for them. To see their records again, scan their QR.</p>
+                  </div>
+                  <Button variant="outline" className="h-11 shrink-0" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" aria-hidden />Scan QR</Button>
+                </section>
+              </div>
+            ) : !sessionActive || !selectedSession || !selectedSessionId ? (
               <div className="mx-auto max-w-3xl space-y-6">
                 <header>
                   <p className="text-sm font-semibold text-slate-500">{today}</p>
@@ -525,6 +567,9 @@ export default function DoctorDashboard() {
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      <Button onClick={() => setDictationFor({ patient_id: selectedSession.patient_id, patient_name: selectedSession.patient_name })}>
+                        <Mic className="mr-2 h-4 w-4" aria-hidden />Record note
+                      </Button>
                       <Button variant="outline" onClick={() => setUploadPatient({ patient_id: selectedSession.patient_id, patient_name: selectedSession.patient_name })}>
                         <Upload className="mr-2 h-4 w-4" aria-hidden />Upload report
                       </Button>
@@ -594,6 +639,11 @@ export default function DoctorDashboard() {
             )}
           </div>
         </div>
+      )}
+
+      {dictationFor && (
+        <DictationModal patientId={dictationFor.patient_id} patientName={dictationFor.patient_name} onClose={() => setDictationFor(null)}
+          onSaved={(message) => { setDictationFor(null); pushToast(message); setReportsVersion((v) => v + 1); }} />
       )}
 
       {uploadPatient && (

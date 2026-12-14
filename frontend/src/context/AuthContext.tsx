@@ -68,19 +68,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             logout();
         };
 
-        const handleAuthError403 = () => {
-            console.warn("Auth: 403 Forbidden");
-            alert("Access Denied: You do not have permission to view this resource.");
-        };
-
         window.addEventListener("auth-change", handleAuthChange);
         window.addEventListener("auth-error-401", handleAuthError401);
-        window.addEventListener("auth-error-403", handleAuthError403);
 
         return () => {
             window.removeEventListener("auth-change", handleAuthChange);
             window.removeEventListener("auth-error-401", handleAuthError401);
-            window.removeEventListener("auth-error-403", handleAuthError403);
         };
     }, []);
 

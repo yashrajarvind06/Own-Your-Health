@@ -1,13 +1,17 @@
+import io
 from datetime import date, datetime
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from starlette.datastructures import Headers
 
 from app.auth import get_current_user
 from app.deps import get_db, require_role
-from app.models import ActiveAccessSession, AuditLog, MedicalReport, ReportAccess, ReportAccessRequest, ReportComment, User
+from app.models import ActiveAccessSession, AuditLog, DoctorPatientAccess, MedicalReport, ReportAccess, ReportAccessRequest, ReportComment, User
+from app.services import dictation
+from app.services.registry import lookup
 from app.services.access_service import AccessService
 from app.services.family import acting_patient, log_on_behalf
 from app.services.file_urls import file_url
@@ -37,9 +41,90 @@ def _doctor_report(db: Session, doctor: User, report_id: int) -> MedicalReport:
     return r
 
 
+def _require_doctor_patient(db: Session, doctor: User, patient_id: int) -> User:
+    """Doctors may add records (write-only) for patients they have seen: an active session or an earlier one.
+    Reading records still needs an active session."""
+    seen = db.query(DoctorPatientAccess).filter(
+        DoctorPatientAccess.doctor_id == doctor.id, DoctorPatientAccess.patient_id == patient_id).first()
+    if not seen and not AccessService(db).has_doctor_patient_access(doctor.id, patient_id):
+        raise HTTPException(status_code=403, detail="You can add records only for patients who have shared their records with you")
+    return db.get(User, patient_id)
+
+
 @router.get("/types")
 def record_types():
     return RECORD_TYPES
+
+
+@router.post("/dictation/transcribe")
+def transcribe_dictation(
+    patient_id: int = Form(...),
+    audio: UploadFile = File(...),
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+):
+    """A recorded prescription or advice, back as an editable transcript. Nothing is saved until /dictation/save."""
+    _require_doctor_patient(db, user, patient_id)
+    mime = (audio.content_type or "").split(";")[0]
+    if mime not in dictation.AUDIO_MIME:
+        raise HTTPException(status_code=415, detail="Send the recording as WAV, WebM, OGG, MP4 or MP3 audio")
+    data = audio.file.read()
+    if len(data) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Recording is too long; keep it under 5 minutes")
+    from app.services import ai
+    if not ai.enabled():
+        raise HTTPException(status_code=503, detail="Transcription is off: add GEMINI_API_KEY to backend/.env")
+    note = dictation.transcribe(data, mime)
+    if note is None:
+        raise HTTPException(status_code=502, detail="Couldn't transcribe this recording right now. Try again in a minute.")
+    return note
+
+
+class DictatedMedicine(BaseModel):
+    name: str
+    dose: str = ""
+    frequency: str = ""
+    duration: str = ""
+    notes: str = ""
+
+
+class DictationNote(BaseModel):
+    patient_id: int
+    kind: str = "prescription"  # prescription | advice
+    record_date: Optional[date] = None
+    medicines: List[DictatedMedicine] = []
+    advice: List[str] = []
+    follow_up: str = ""
+
+
+@router.post("/dictation/save")
+def save_dictation(
+    body: DictationNote,
+    background: BackgroundTasks,
+    user: User = Depends(require_role("doctor")),
+    db: Session = Depends(get_db),
+):
+    """The doctor's reviewed note becomes a doctor-verified PDF record in the patient's timeline."""
+    patient = _require_doctor_patient(db, user, body.patient_id)
+    if body.kind not in dictation.KINDS:
+        raise HTTPException(status_code=422, detail="kind must be prescription or advice")
+    note = {
+        "medicines": [m.model_dump() for m in body.medicines if m.name.strip()],
+        "advice": [a.strip() for a in body.advice if a.strip()],
+        "follow_up": body.follow_up.strip(),
+    }
+    if not (note["medicines"] or note["advice"] or note["follow_up"]):
+        raise HTTPException(status_code=422, detail="Add at least one medicine, piece of advice or follow-up")
+    profile = lookup("doctor", user.registry_id) if user.registry_id else None
+    day = body.record_date or date.today()
+    pdf = dictation.render_pdf(kind=body.kind, doctor=user.display_name or "Doctor", hospital=profile and profile.get("hospital"),
+                               patient=patient.display_name or "Patient", day=day, note=note)
+    file = UploadFile(file=io.BytesIO(pdf), filename=f"{body.kind}-{day.isoformat()}.pdf",
+                      headers=Headers({"content-type": "application/pdf"}))
+    rec = store_report(db, patient_id=body.patient_id, uploader=user, uploaded_by="DOCTOR", file=file,
+                       record_type=dictation.KINDS[body.kind], record_date=day, summary=dictation.one_line(body.kind, note))
+    start_processing(db, background, rec)
+    return serialize(rec, with_url=False)
 
 
 @router.post("/upload")
@@ -84,8 +169,8 @@ def upload_report_by_provider(
         patient_id = match.id
     if patient_id is None:
         raise HTTPException(status_code=422, detail="Give the patient ID or ABHA number")
-    if user.role == "doctor" and not AccessService(db).has_doctor_patient_access(user.id, patient_id):
-        raise HTTPException(status_code=403, detail="Doctor has no access to this patient")
+    if user.role == "doctor":
+        _require_doctor_patient(db, user, patient_id)
     # shortcut: a verified lab can upload for any existing patient ID (write-only, tagged LAB);
     # add a patient-issued lab order/QR check when the lab flow is built.
     if user.role == "lab" and not db.query(User).filter(User.id == patient_id, User.role == "patient").first():
