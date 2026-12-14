@@ -14,19 +14,56 @@ from app.services.access_service import AccessService
 router = APIRouter()
 
 
+# Everyday words patients type, mapped to the specialty they mean
+SPECIALTY_WORDS = {
+    "cardiac": "cardiology", "heart": "cardiology", "skin": "dermatology", "ear": "ent", "nose": "ent",
+    "throat": "ent", "stomach": "gastroenterology", "liver": "gastroenterology", "women": "gynecology",
+    "pregnancy": "gynecology", "kidney": "nephrology", "brain": "neurology", "nerve": "neurology",
+    "cancer": "oncology", "eye": "ophthalmology", "bone": "orthopedics", "joint": "orthopedics",
+    "child": "pediatrics", "children": "pediatrics", "kids": "pediatrics", "mental": "psychiatry",
+    "lung": "pulmonology", "asthma": "pulmonology", "diabetes": "endocrinology", "thyroid": "endocrinology",
+    "urine": "urology", "teeth": "dentistry", "dental": "dentistry", "scan": "radiology", "xray": "radiology",
+}
+
+
+def _matches(doctor: dict, words: list[str]) -> bool:
+    """Every typed word must appear in the doctor's name, specialty, hospital, area or HPR ID."""
+    text = " ".join(str(doctor[k] or "") for k in ("name", "specialization", "hospital", "area", "hpr_id")).lower()
+
+    def hit(word: str) -> bool:
+        alias = SPECIALTY_WORDS.get(word) or SPECIALTY_WORDS.get(word.rstrip("s"))
+        return word in text or (alias is not None and alias in text)
+
+    return all(hit(w) for w in words)
+
+
+def _same(value, wanted: str) -> bool:
+    return not wanted or (value or "").lower() == wanted.strip().lower()
+
+
 @router.get("/doctors/search")
 def search_doctors(
     q: str = "",
+    specialty: str = "",
+    hospital: str = "",
+    area: str = "",
     _current_user: User = Depends(require_role("patient")),
     db: Session = Depends(get_db),
 ):
-    query = db.query(User).filter(User.role == "doctor")
-    search_term = (q or "").strip()
+    # shortcut: filters in Python because specialty/hospital/area live in the registry JSON, not the DB; fine for hundreds of doctors
+    everyone = build_doctor_directory(db.query(User).filter(User.role == "doctor").all())
+    verified = [d for d in everyone if d["verified"]]
+    filters = {
+        "specialties": sorted({d["specialization"] for d in verified if d["specialization"]}),
+        "hospitals": sorted({d["hospital"] for d in verified if d["hospital"]}),
+        "areas": sorted({d["area"] for d in verified if d["area"]}),
+    }
 
-    if search_term:
-        query = query.filter(User.display_name.ilike(f"%{search_term}%"))
-
-    directory = build_doctor_directory(query.all())
+    words = (q or "").lower().split()
+    directory = [
+        d for d in everyone
+        if _matches(d, words) and _same(d["specialization"], specialty) and _same(d["hospital"], hospital) and _same(d["area"], area)
+    ]
     for doctor in directory:
         doctor["trust_score"] = trust_score(db, db.get(User, doctor["id"]))["score"]
     directory.sort(
@@ -41,6 +78,7 @@ def search_doctors(
     return {
         "top_doctors": [doctor for doctor in directory if doctor["verified"]],
         "other_doctors": [doctor for doctor in directory if not doctor["verified"]],
+        "filters": filters,
     }
 
 

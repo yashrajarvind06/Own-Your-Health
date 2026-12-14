@@ -4,412 +4,471 @@
     "specialization": "Internal Medicine",
     "hospital": "City Care Hospital",
     "experience": 14,
-    "qualification": "MD Internal Medicine"
+    "qualification": "MD Internal Medicine",
+    "area": "Aundh, Pune"
   },
   "HPR9876543210": {
     "name": "Dr. Vikram Mehta",
     "specialization": "Cardiology",
     "hospital": "Sunrise Heart Institute",
     "experience": 11,
-    "qualification": "DM Cardiology"
+    "qualification": "DM Cardiology",
+    "area": "Baner, Pune"
   },
   "HPR5556667778": {
     "name": "Dr. Sneha Kulkarni",
     "specialization": "Radiology",
     "hospital": "Metro Imaging Centre",
     "experience": 9,
-    "qualification": "MD Radiodiagnosis"
+    "qualification": "MD Radiodiagnosis",
+    "area": "Kothrud, Pune"
   },
   "HPR1112223334": {
     "name": "Dr. Arjun Patil",
     "specialization": "General Medicine",
     "hospital": "Community Health Clinic",
     "experience": 5,
-    "qualification": "MBBS, DNB Family Medicine"
+    "qualification": "MBBS, DNB Family Medicine",
+    "area": "Hadapsar, Pune"
   },
   "HPR2000000001": {
     "name": "Dr. Kavita Deshmukh",
     "specialization": "Endocrinology",
     "hospital": "Ruby Hall Clinic",
     "experience": 12,
-    "qualification": "DM Endocrinology"
+    "qualification": "DM Endocrinology",
+    "area": "Bund Garden, Pune"
   },
   "HPR2000000002": {
     "name": "Dr. Imran Shaikh",
     "specialization": "Pulmonology",
     "hospital": "Jehangir Hospital",
     "experience": 8,
-    "qualification": "MD Pulmonary Medicine"
+    "qualification": "MD Pulmonary Medicine",
+    "area": "Sassoon Road, Pune"
   },
   "HPR2000000003": {
     "name": "Dr. Meera Iyer",
     "specialization": "Pediatrics",
     "hospital": "Sahyadri Hospital",
     "experience": 15,
-    "qualification": "MD Pediatrics"
+    "qualification": "MD Pediatrics",
+    "area": "Deccan Gymkhana, Pune"
   },
   "HPR2000000004": {
     "name": "Dr. Rohan Joshi",
     "specialization": "Orthopedics",
     "hospital": "Deenanath Mangeshkar Hospital",
     "experience": 10,
-    "qualification": "MS Orthopedics"
+    "qualification": "MS Orthopedics",
+    "area": "Erandwane, Pune"
   },
   "HPR9000000001": {
     "name": "Dr. Test 1",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
+    "specialization": "Cardiology",
+    "hospital": "City Care Hospital",
     "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "qualification": "DM Cardiology (test fixture)",
+    "area": "Aundh, Pune"
   },
   "HPR9000000002": {
     "name": "Dr. Test 2",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Dermatology",
+    "hospital": "Greenleaf Clinic",
+    "experience": 10,
+    "qualification": "MD Dermatology (test fixture)",
+    "area": "Viman Nagar, Pune"
   },
   "HPR9000000003": {
     "name": "Dr. Test 3",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "ENT",
+    "hospital": "Lakeview Hospital",
+    "experience": 17,
+    "qualification": "MS ENT (test fixture)",
+    "area": "Hinjewadi, Pune"
   },
   "HPR9000000004": {
     "name": "Dr. Test 4",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Gastroenterology",
+    "hospital": "Sunrise Heart Institute",
+    "experience": 24,
+    "qualification": "DM Gastroenterology (test fixture)",
+    "area": "Baner, Pune"
   },
   "HPR9000000005": {
     "name": "Dr. Test 5",
     "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "hospital": "Riverside General Hospital",
+    "experience": 9,
+    "qualification": "MBBS, MD Medicine (test fixture)",
+    "area": "Koregaon Park, Pune"
   },
   "HPR9000000006": {
     "name": "Dr. Test 6",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Gynecology",
+    "hospital": "Metro Imaging Centre",
+    "experience": 16,
+    "qualification": "MS Obstetrics & Gynecology (test fixture)",
+    "area": "Kothrud, Pune"
   },
   "HPR9000000007": {
     "name": "Dr. Test 7",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Nephrology",
+    "hospital": "Community Health Clinic",
+    "experience": 23,
+    "qualification": "DM Nephrology (test fixture)",
+    "area": "Hadapsar, Pune"
   },
   "HPR9000000008": {
     "name": "Dr. Test 8",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Neurology",
+    "hospital": "Westside Multispeciality Hospital",
+    "experience": 8,
+    "qualification": "DM Neurology (test fixture)",
+    "area": "Wakad, Pune"
   },
   "HPR9000000009": {
     "name": "Dr. Test 9",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Oncology",
+    "hospital": "City Care Hospital",
+    "experience": 15,
+    "qualification": "DM Medical Oncology (test fixture)",
+    "area": "Aundh, Pune"
   },
   "HPR9000000010": {
     "name": "Dr. Test 10",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Ophthalmology",
+    "hospital": "Greenleaf Clinic",
+    "experience": 22,
+    "qualification": "MS Ophthalmology (test fixture)",
+    "area": "Viman Nagar, Pune"
   },
   "HPR9000000011": {
     "name": "Dr. Test 11",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Orthopedics",
+    "hospital": "Lakeview Hospital",
+    "experience": 7,
+    "qualification": "MS Orthopedics (test fixture)",
+    "area": "Hinjewadi, Pune"
   },
   "HPR9000000012": {
     "name": "Dr. Test 12",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Pediatrics",
+    "hospital": "Sunrise Heart Institute",
+    "experience": 14,
+    "qualification": "MD Pediatrics (test fixture)",
+    "area": "Baner, Pune"
   },
   "HPR9000000013": {
     "name": "Dr. Test 13",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Psychiatry",
+    "hospital": "Riverside General Hospital",
+    "experience": 21,
+    "qualification": "MD Psychiatry (test fixture)",
+    "area": "Koregaon Park, Pune"
   },
   "HPR9000000014": {
     "name": "Dr. Test 14",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Pulmonology",
+    "hospital": "Metro Imaging Centre",
+    "experience": 6,
+    "qualification": "MD Pulmonary Medicine (test fixture)",
+    "area": "Kothrud, Pune"
   },
   "HPR9000000015": {
     "name": "Dr. Test 15",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Endocrinology",
+    "hospital": "Community Health Clinic",
+    "experience": 13,
+    "qualification": "DM Endocrinology (test fixture)",
+    "area": "Hadapsar, Pune"
   },
   "HPR9000000016": {
     "name": "Dr. Test 16",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Urology",
+    "hospital": "Westside Multispeciality Hospital",
+    "experience": 20,
+    "qualification": "MCh Urology (test fixture)",
+    "area": "Wakad, Pune"
   },
   "HPR9000000017": {
     "name": "Dr. Test 17",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Dentistry",
+    "hospital": "City Care Hospital",
+    "experience": 5,
+    "qualification": "BDS, MDS (test fixture)",
+    "area": "Aundh, Pune"
   },
   "HPR9000000018": {
     "name": "Dr. Test 18",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Cardiology",
+    "hospital": "Greenleaf Clinic",
+    "experience": 12,
+    "qualification": "DM Cardiology (test fixture)",
+    "area": "Viman Nagar, Pune"
   },
   "HPR9000000019": {
     "name": "Dr. Test 19",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Dermatology",
+    "hospital": "Lakeview Hospital",
+    "experience": 19,
+    "qualification": "MD Dermatology (test fixture)",
+    "area": "Hinjewadi, Pune"
   },
   "HPR9000000020": {
     "name": "Dr. Test 20",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "ENT",
+    "hospital": "Sunrise Heart Institute",
+    "experience": 4,
+    "qualification": "MS ENT (test fixture)",
+    "area": "Baner, Pune"
   },
   "HPR9000000021": {
     "name": "Dr. Dummy",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 5,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Gastroenterology",
+    "hospital": "Riverside General Hospital",
+    "experience": 11,
+    "qualification": "DM Gastroenterology (test fixture)",
+    "area": "Koregaon Park, Pune"
   },
   "HPR9000000022": {
     "name": "Dr. Test 22",
     "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "hospital": "Metro Imaging Centre",
+    "experience": 18,
+    "qualification": "MBBS, MD Medicine (test fixture)",
+    "area": "Kothrud, Pune"
   },
   "HPR9000000023": {
     "name": "Dr. Test 23",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
+    "specialization": "Gynecology",
+    "hospital": "Community Health Clinic",
     "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "qualification": "MS Obstetrics & Gynecology (test fixture)",
+    "area": "Hadapsar, Pune"
   },
   "HPR9000000024": {
     "name": "Dr. Test 24",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Nephrology",
+    "hospital": "Westside Multispeciality Hospital",
+    "experience": 10,
+    "qualification": "DM Nephrology (test fixture)",
+    "area": "Wakad, Pune"
   },
   "HPR9000000025": {
     "name": "Dr. Test 25",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Neurology",
+    "hospital": "City Care Hospital",
+    "experience": 17,
+    "qualification": "DM Neurology (test fixture)",
+    "area": "Aundh, Pune"
   },
   "HPR9000000026": {
     "name": "Dr. Test 26",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Oncology",
+    "hospital": "Greenleaf Clinic",
+    "experience": 24,
+    "qualification": "DM Medical Oncology (test fixture)",
+    "area": "Viman Nagar, Pune"
   },
   "HPR9000000027": {
     "name": "Dr. Test 27",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Ophthalmology",
+    "hospital": "Lakeview Hospital",
+    "experience": 9,
+    "qualification": "MS Ophthalmology (test fixture)",
+    "area": "Hinjewadi, Pune"
   },
   "HPR9000000028": {
     "name": "Dr. Test 28",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Orthopedics",
+    "hospital": "Sunrise Heart Institute",
+    "experience": 16,
+    "qualification": "MS Orthopedics (test fixture)",
+    "area": "Baner, Pune"
   },
   "HPR9000000029": {
     "name": "Dr. Test 29",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Pediatrics",
+    "hospital": "Riverside General Hospital",
+    "experience": 23,
+    "qualification": "MD Pediatrics (test fixture)",
+    "area": "Koregaon Park, Pune"
   },
   "HPR9000000030": {
     "name": "Dr. Test 30",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Psychiatry",
+    "hospital": "Metro Imaging Centre",
+    "experience": 8,
+    "qualification": "MD Psychiatry (test fixture)",
+    "area": "Kothrud, Pune"
   },
   "HPR9000000031": {
     "name": "Dr. Test 31",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Pulmonology",
+    "hospital": "Community Health Clinic",
+    "experience": 15,
+    "qualification": "MD Pulmonary Medicine (test fixture)",
+    "area": "Hadapsar, Pune"
   },
   "HPR9000000032": {
     "name": "Dr. Test 32",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Endocrinology",
+    "hospital": "Westside Multispeciality Hospital",
+    "experience": 22,
+    "qualification": "DM Endocrinology (test fixture)",
+    "area": "Wakad, Pune"
   },
   "HPR9000000033": {
     "name": "Dr. Test 33",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Urology",
+    "hospital": "City Care Hospital",
+    "experience": 7,
+    "qualification": "MCh Urology (test fixture)",
+    "area": "Aundh, Pune"
   },
   "HPR9000000034": {
     "name": "Dr. Test 34",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Dentistry",
+    "hospital": "Greenleaf Clinic",
+    "experience": 14,
+    "qualification": "BDS, MDS (test fixture)",
+    "area": "Viman Nagar, Pune"
   },
   "HPR9000000035": {
     "name": "Dr. Test 35",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Cardiology",
+    "hospital": "Lakeview Hospital",
+    "experience": 21,
+    "qualification": "DM Cardiology (test fixture)",
+    "area": "Hinjewadi, Pune"
   },
   "HPR9000000036": {
     "name": "Dr. Test 36",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Dermatology",
+    "hospital": "Sunrise Heart Institute",
+    "experience": 6,
+    "qualification": "MD Dermatology (test fixture)",
+    "area": "Baner, Pune"
   },
   "HPR9000000037": {
     "name": "Dr. Test 37",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "ENT",
+    "hospital": "Riverside General Hospital",
+    "experience": 13,
+    "qualification": "MS ENT (test fixture)",
+    "area": "Koregaon Park, Pune"
   },
   "HPR9000000038": {
     "name": "Dr. Test 38",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Gastroenterology",
+    "hospital": "Metro Imaging Centre",
+    "experience": 20,
+    "qualification": "DM Gastroenterology (test fixture)",
+    "area": "Kothrud, Pune"
   },
   "HPR9000000039": {
     "name": "Dr. Test 39",
     "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "hospital": "Community Health Clinic",
+    "experience": 5,
+    "qualification": "MBBS, MD Medicine (test fixture)",
+    "area": "Hadapsar, Pune"
   },
   "HPR9000000040": {
     "name": "Dr. Test 40",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Gynecology",
+    "hospital": "Westside Multispeciality Hospital",
+    "experience": 12,
+    "qualification": "MS Obstetrics & Gynecology (test fixture)",
+    "area": "Wakad, Pune"
   },
   "HPR9000000041": {
     "name": "Dr. Test 41",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Nephrology",
+    "hospital": "City Care Hospital",
+    "experience": 19,
+    "qualification": "DM Nephrology (test fixture)",
+    "area": "Aundh, Pune"
   },
   "HPR9000000042": {
     "name": "Dr. Test 42",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Neurology",
+    "hospital": "Greenleaf Clinic",
+    "experience": 4,
+    "qualification": "DM Neurology (test fixture)",
+    "area": "Viman Nagar, Pune"
   },
   "HPR9000000043": {
     "name": "Dr. Test 43",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Oncology",
+    "hospital": "Lakeview Hospital",
+    "experience": 11,
+    "qualification": "DM Medical Oncology (test fixture)",
+    "area": "Hinjewadi, Pune"
   },
   "HPR9000000044": {
     "name": "Dr. Test 44",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Ophthalmology",
+    "hospital": "Sunrise Heart Institute",
+    "experience": 18,
+    "qualification": "MS Ophthalmology (test fixture)",
+    "area": "Baner, Pune"
   },
   "HPR9000000045": {
     "name": "Dr. Test 45",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
+    "specialization": "Orthopedics",
+    "hospital": "Riverside General Hospital",
     "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "qualification": "MS Orthopedics (test fixture)",
+    "area": "Koregaon Park, Pune"
   },
   "HPR9000000046": {
     "name": "Dr. Test 46",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Pediatrics",
+    "hospital": "Metro Imaging Centre",
+    "experience": 10,
+    "qualification": "MD Pediatrics (test fixture)",
+    "area": "Kothrud, Pune"
   },
   "HPR9000000047": {
     "name": "Dr. Test 47",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Psychiatry",
+    "hospital": "Community Health Clinic",
+    "experience": 17,
+    "qualification": "MD Psychiatry (test fixture)",
+    "area": "Hadapsar, Pune"
   },
   "HPR9000000048": {
     "name": "Dr. Test 48",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Pulmonology",
+    "hospital": "Westside Multispeciality Hospital",
+    "experience": 24,
+    "qualification": "MD Pulmonary Medicine (test fixture)",
+    "area": "Wakad, Pune"
   },
   "HPR9000000049": {
     "name": "Dr. Test 49",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Endocrinology",
+    "hospital": "City Care Hospital",
+    "experience": 9,
+    "qualification": "DM Endocrinology (test fixture)",
+    "area": "Aundh, Pune"
   },
   "HPR9000000050": {
     "name": "Dr. Test 50",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Urology",
+    "hospital": "Greenleaf Clinic",
+    "experience": 16,
+    "qualification": "MCh Urology (test fixture)",
+    "area": "Viman Nagar, Pune"
   },
   "HPR9000000051": {
     "name": "Dr. Test 51",
-    "specialization": "General Medicine",
-    "hospital": "Test Hospital",
-    "experience": 3,
-    "qualification": "MBBS (test fixture)"
+    "specialization": "Dentistry",
+    "hospital": "Lakeview Hospital",
+    "experience": 23,
+    "qualification": "BDS, MDS (test fixture)",
+    "area": "Hinjewadi, Pune"
   }
 }
