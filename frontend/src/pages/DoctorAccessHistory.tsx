@@ -239,16 +239,17 @@ export default function DoctorAccessHistory() {
                 <div key={v.key} className="border-t border-slate-100 px-5 py-3">
                   <button type="button" onClick={() => setVisitOpen((o) => ({ ...o, [v.key]: !vOpen }))} aria-expanded={vOpen}
                     className="flex w-full cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${v.kind === "live" ? PILL.live.cls : "bg-slate-100 text-slate-600"}`}>{v.n ? `Visit ${v.n}${v.kind === "live" ? " · now" : ""}` : "Request"}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${v.kind === "live" ? PILL.live.cls : "bg-slate-100 text-slate-600"}`}>{v.n ? `Visit ${v.n}` : "Request"}</span>
                     <span className="font-semibold">{span(v)}</span>
                     {v.why && <span className="text-sm text-slate-500">· {v.why}</span>}
-                    {v.kind !== "live" && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${pill.cls}`}>{pill.label}</span>}
+<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${pill.cls}`}>{v.kind === "live" ? `Active · ${left(Math.max(60, (v.ends! - Date.now()) / 1000))}` : pill.label}</span>
                     <ChevronDown className={`ml-auto h-4 w-4 text-slate-400 transition-transform duration-200 ${vOpen ? "rotate-180" : ""}`} aria-hidden />
                   </button>
                   {!vOpen && v.tally && <p className="mt-1 text-sm text-slate-500">{v.tally}</p>}
                   {vOpen && (
                     <div className="pl-1 pt-2">
-                      {[v.before, v.entries].map((list, part) => (<div key={part}>
+                      {endLine && <Edge cls={endLine.cls} text={endLine.text} />}
+                      {[[...v.entries].reverse(), [...v.before].reverse()].map((list, part) => (<div key={part}>
                       {part === 1 && approval && <Edge cls="text-emerald-700" text={`Visit started · ${describe(approval).text} · ${time(approval.timestamp)}`} />}
                       <ol>
                         {list.map((e, i) => {
@@ -270,7 +271,6 @@ export default function DoctorAccessHistory() {
                         })}
                       </ol>
                       </div>))}
-                      {endLine && <Edge cls={endLine.cls} text={endLine.text} />}
                     </div>
                   )}
                 </div>
