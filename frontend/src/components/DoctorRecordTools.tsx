@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, fileUrl } from "../api";
 import { Button } from "./ui/Button";
 import { MessageSquare, CheckCircle2, X } from "lucide-react";
@@ -11,8 +11,13 @@ const BADGES: Record<string, { label: string; cls: string }> = {
     DOCTOR_REVIEWED: { label: "⭐ Doctor-reviewed", cls: "text-purple-700" },
 };
 
+// Patient- and doctor-uploaded badges hidden on the dashboard for now; empty this set to show them again
+const HIDDEN = new Set(["UNVERIFIED", "DOCTOR_VERIFIED"]);
+
 export function TrustBadge({ badge }: { badge?: string }) {
-    const b = BADGES[badge || "UNVERIFIED"] ?? BADGES.UNVERIFIED;
+    const code = badge || "UNVERIFIED";
+    if (HIDDEN.has(code)) return null;
+    const b = BADGES[code] ?? BADGES.UNVERIFIED;
     return <span className={`text-xs ${b.cls}`}>{b.label}</span>;
 }
 
@@ -175,13 +180,21 @@ const VITAL_LABELS: Record<string, string> = {
 };
 
 /** docx: side-by-side report comparison. */
-export function CompareModal({ items, onClose }: { items: CompareItem[]; onClose: () => void }) {
+export function CompareModal({ items, locked, onClose }: { items: CompareItem[]; locked: number[]; onClose: () => void }) {
     const [urls, setUrls] = useState<Record<number, string>>({});
+    // The parent passes a new array on every refresh; key on the ids so the files load once
+    // (a refetch gives new signed links, reloads every pane and logs another view)
+    // A record the patient un-shares (or whose time ran out) drops out at once; the rest stay as they are
+    const ids = items.filter(i => !locked.includes(i.id)).map(i => i.id).join(",");
+    const loaded = useRef(new Set<number>());
     useEffect(() => {
-        api("/reports/access", { method: "POST", body: JSON.stringify({ report_ids: items.map(i => i.id) }) })
-            .then((res: { id: number; url: string }[]) => setUrls(Object.fromEntries(res.map(r => [r.id, fileUrl(r.url)]))))
-            .catch(() => {});
-    }, [items]);
+        const need = ids ? ids.split(",").map(Number).filter(id => !loaded.current.has(id)) : [];
+        if (!need.length) return;
+        need.forEach(id => loaded.current.add(id));
+        api("/reports/access", { method: "POST", body: JSON.stringify({ report_ids: need }) })
+            .then((res: { id: number; url: string }[]) => setUrls(u => ({ ...u, ...Object.fromEntries(res.map(r => [r.id, fileUrl(r.url)])) })))
+            .catch(() => need.forEach(id => loaded.current.delete(id)));
+    }, [ids]);
 
     const keys = Object.keys(VITAL_LABELS).filter(k => items.some(i => i.vitals?.[k] != null));
     return (
@@ -205,7 +218,9 @@ export function CompareModal({ items, onClose }: { items: CompareItem[]; onClose
                             <div key={i.id} className="space-y-2">
                                 <div className="font-medium">{i.record_type} · {i.record_date?.slice(0, 10)}</div>
                                 <div className="text-sm text-gray-600">{i.one_line_summary}</div>
-                                {urls[i.id] ? (
+                                {locked.includes(i.id) ? (
+                                    <div className="flex h-40 items-center justify-center rounded border bg-slate-50 text-sm text-slate-500">No longer shared with you</div>
+                                ) : urls[i.id] ? (
                                     i.mime_type === "application/pdf"
                                         ? <iframe title={i.filename} src={urls[i.id]} className="h-[60vh] w-full rounded border" />
                                         : <img alt={i.filename} src={urls[i.id]} className="max-h-[60vh] w-full rounded border object-contain" />

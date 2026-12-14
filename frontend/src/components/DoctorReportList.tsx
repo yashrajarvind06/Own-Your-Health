@@ -319,7 +319,7 @@ export default function DoctorReportList({ patientId, sessionId, showSummary = t
                     )}
                 </aside>
             </div>
-            {comparing && <CompareModal items={reports.filter(r => compareIds.includes(r.id))} onClose={() => setComparing(false)} />}
+            {comparing && <CompareModal items={reports.filter(r => compareIds.includes(r.id))} locked={compareIds.filter(id => accessMap[id] !== "UNLOCKED")} onClose={() => setComparing(false)} />}
 
             {isRequestOpen && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true" aria-labelledby="req-title"
