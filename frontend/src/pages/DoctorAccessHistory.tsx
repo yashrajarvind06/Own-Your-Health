@@ -66,9 +66,78 @@ const day = (iso: string) => {
 const left = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h left` : `${Math.max(1, Math.floor(s / 60))} min left`);
 const initials = (n: string) => n.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
-type Card = { id: number; name: string; entries: Entry[]; status: { label: string; cls: string }; line: string; emergency: boolean; latest: string };
+type End = "live" | "patient" | "you" | "time" | "declined" | "waiting";
+type Span = { rows: AuditLog[]; start?: string; end?: string; ends?: number; kind: End };
+type Visit = Span & { key: string; n: number; before: Entry[]; entries: Entry[]; why: string; tally: string };
+type Card = { id: number; name: string; visits: Visit[]; status: { label: string; cls: string }; line: string; emergency: boolean; latest: string };
 
-/** The doctor's audit trail: one card per patient, the full timeline on click. Patients see the same trail. */
+const DURATION: Record<string, number> = { "10m": 6e5, "15m": 9e5, "1h": 36e5, "1d": 864e5, "7d": 6048e5 };
+const PILL: Record<End, { label: string; cls: string }> = {
+  live: { label: "Active", cls: "bg-emerald-50 text-emerald-700" },
+  patient: { label: "Ended by patient", cls: "bg-red-50 text-red-700" },
+  you: { label: "Ended by you", cls: "bg-slate-100 text-slate-600" },
+  time: { label: "Time ran out", cls: "bg-slate-100 text-slate-600" },
+  declined: { label: "Declined", cls: "bg-red-50 text-red-700" },
+  waiting: { label: "Not approved", cls: "bg-amber-50 text-amber-800" },
+};
+const isView = (l: AuditLog) => l.event_type === "DOCTOR_ACCESS" || l.event_type === "VIEW_REPORTS";
+const clock = (ms: number) => new Date(ms).toISOString();
+
+/** Views of the same data a few minutes apart read as one line, not a dozen. */
+function merge(rows: AuditLog[]): Entry[] {
+  const entries: Entry[] = [];
+  for (const l of rows) {
+    const prev = entries[entries.length - 1];
+    if (prev && isView(l) && isView(prev) && utc(l.timestamp).getTime() - utc(prev.until ?? prev.timestamp).getTime() < 5 * 60000) {
+      prev.count += 1;
+      prev.until = l.timestamp;
+      if (!prev.seen!.includes(seenWhat(l))) prev.seen!.push(seenWhat(l));
+      prev.text = `You viewed ${list(prev.seen!)}`;
+      continue;
+    }
+    entries.push({ ...l, ...describe(l), count: 1, seen: isView(l) ? [seenWhat(l)] : undefined });
+  }
+  return entries;
+}
+
+/** A visit runs from the patient's approval until it is ended or the allowed time is up.
+ *  shortcut: a timed-out visit leaves no audit row, so its end is approval + the allowed duration. */
+function splitVisits(asc: AuditLog[], live?: Active): Span[] {
+  const out: Span[] = [];
+  let pending: AuditLog[] = [];
+  let cur: Span | null = null;
+  for (const l of asc) {
+    const t = utc(l.timestamp).getTime();
+    if (cur && cur.ends && t > cur.ends) { cur.end = clock(cur.ends); cur = null; }
+    if (l.event_type === "ACCESS_APPROVED") {
+      if (cur) cur.end = l.timestamp;
+      const ms = DURATION[l.metadata.match(/Duration: (\w+)/)?.[1] ?? ""];
+      cur = { rows: [...pending, l], start: l.timestamp, ends: ms ? t + ms : undefined, kind: "time" };
+      out.push(cur); pending = [];
+    } else if (cur) {
+      cur.rows.push(l);
+      if (l.event_type === "ACCESS_REVOKED") { cur.kind = field(l.metadata, "Role") === "patient" ? "patient" : "you"; cur.end = l.timestamp; cur = null; }
+    } else if (l.event_type === "ACCESS_DENIED") {
+      out.push({ rows: [...pending, l], kind: "declined", end: l.timestamp }); pending = [];
+    } else pending.push(l);
+  }
+  if (cur && live) { cur.kind = "live"; cur.ends = Date.now() + live.remaining_seconds * 1000; }
+  else if (cur && cur.ends) cur.end = clock(cur.ends);
+  if (pending.length) out.push({ rows: pending, kind: "waiting" });
+  return out;
+}
+
+const span = (v: Visit) => {
+  const from = v.start ?? v.rows[0].timestamp;
+  const to = v.kind === "live" ? "now" : v.end ? (day(v.end) === day(from) ? time(v.end) : `${day(v.end)}, ${time(v.end)}`) : "";
+  return `${day(from)}, ${time(from)}${to && to !== time(from) ? ` – ${to}` : ""}`;
+};
+
+const Edge = ({ text, cls }: { text: string; cls: string }) => (
+  <p className={`flex items-center gap-2.5 py-1.5 text-[13px] font-semibold ${cls} after:h-px after:flex-1 after:bg-slate-200`}>{text}</p>
+);
+
+/** The doctor's audit trail: one card per patient, split into visits. Patients see the same trail. */
 export default function DoctorAccessHistory() {
   const [logs, setLogs] = useState<AuditLog[] | null>(null);
   const [active, setActive] = useState<Active[]>([]);
@@ -76,6 +145,7 @@ export default function DoctorAccessHistory() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<"all" | "active" | "emergency">("all");
   const [open, setOpen] = useState<number | null>(null);
+  const [visitOpen, setVisitOpen] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     api("/logs/doctor/logs").then((r) => setLogs(Array.isArray(r) ? r : [])).catch((e) => { setError(e.message); setLogs([]); });
@@ -88,36 +158,29 @@ export default function DoctorAccessHistory() {
     const out: Card[] = [];
     byPatient.forEach((rows, id) => {
       const asc = [...rows].sort((a, b) => utc(a.timestamp).getTime() - utc(b.timestamp).getTime());
-      // Views of the same data a few minutes apart read as one line, not a dozen
-      const entries: Entry[] = [];
-      for (const l of asc) {
-        const prev = entries[entries.length - 1];
-        const viewing = l.event_type === "DOCTOR_ACCESS" || l.event_type === "VIEW_REPORTS";
-        if (prev && viewing && (prev.event_type === "DOCTOR_ACCESS" || prev.event_type === "VIEW_REPORTS")
-          && utc(l.timestamp).getTime() - utc(prev.until ?? prev.timestamp).getTime() < 5 * 60000) {
-          prev.count += 1;
-          prev.until = l.timestamp;
-          if (!prev.seen!.includes(seenWhat(l))) prev.seen!.push(seenWhat(l));
-          prev.text = `You viewed ${list(prev.seen!)}`;
-          continue;
-        }
-        entries.push({ ...l, ...describe(l), count: 1, seen: viewing ? [seenWhat(l)] : undefined });
-      }
       const name = asc[asc.length - 1].patient_name || `Patient ${id}`;
-      const live = active.find((a) => a.patient_id === id);
-      const lastEnd = [...asc].reverse().find((l) => l.event_type === "ACCESS_REVOKED");
-      const lastAllow = [...asc].reverse().find((l) => l.event_type === "ACCESS_APPROVED");
-      const status = live ? { label: `Active · ${left(live.remaining_seconds)}`, cls: "bg-emerald-50 text-emerald-700" }
-        : lastEnd && (!lastAllow || utc(lastEnd.timestamp) > utc(lastAllow.timestamp))
-          ? (field(lastEnd.metadata, "Role") === "patient" ? { label: "Ended by patient", cls: "bg-red-50 text-red-700" } : { label: "Ended by you", cls: "bg-slate-100 text-slate-600" })
-          : lastAllow ? { label: "Ended · time ran out", cls: "bg-slate-100 text-slate-600" } : { label: "Not approved", cls: "bg-amber-50 text-amber-800" };
-      const shared = asc.filter((l) => l.event_type === "REPORT_ACCESS_GRANTED").reduce((n, l) => n + (records(l.metadata).length || Number(l.metadata.match(/Granted (\d+) reports/)?.[1]) || 0), 0);
-      const stopped = asc.filter((l) => l.event_type === "REPORT_ACCESS_REVOKED").length;
-      const opens = asc.filter((l) => l.event_type === "VIEW_REPORTS").length;
-      const why = purpose([...asc].reverse().find((l) => l.event_type === "ACCESS_REQUESTED")?.metadata ?? "");
+      let n = 0;
+      const visits: Visit[] = splitVisits(asc, active.find((a) => a.patient_id === id)).map((v, i) => {
+        const shared = v.rows.filter((l) => l.event_type === "REPORT_ACCESS_GRANTED").reduce((c, l) => c + (records(l.metadata).length || Number(l.metadata.match(/Granted (\d+) reports/)?.[1]) || 0), 0);
+        const stopped = v.rows.filter((l) => l.event_type === "REPORT_ACCESS_REVOKED").length;
+        const opens = v.rows.filter((l) => l.event_type === "VIEW_REPORTS").length;
+        // the request comes before the "Visit started" line; the approval and the ending are drawn as the start and end lines
+        const at = v.start ? v.rows.findIndex((l) => l.event_type === "ACCESS_APPROVED") : 0;
+        return {
+          ...v, key: `${id}-${i}`, n: v.start ? ++n : 0,
+          before: merge(v.rows.slice(0, at)),
+          entries: merge(v.rows.slice(v.start ? at + 1 : 0).filter((l) => l.event_type !== "ACCESS_REVOKED")),
+          why: purpose([...v.rows].reverse().find((l) => l.event_type === "ACCESS_REQUESTED")?.metadata ?? ""),
+          tally: v.start ? [`${shared} shared`, stopped && `${stopped} stopped`, opens ? `you opened records ${opens}×` : "records not opened"].filter(Boolean).join(" · ") : "",
+        };
+      }).reverse();
+      const last = visits[0];
+      const status = last.kind === "live" ? { label: `Active · ${left(Math.max(60, (last.ends! - Date.now()) / 1000))}`, cls: PILL.live.cls }
+        : last.kind === "time" ? { label: "Ended · time ran out", cls: PILL.time.cls } : PILL[last.kind];
+      const count = visits.filter((v) => v.n).length;
       const latest = asc[asc.length - 1].timestamp;
-      const line = [`${day(latest)} ${time(latest)}`, why, `${shared} shared`, stopped && `${stopped} stopped`, opens ? `you opened records ${opens}×` : "records not opened"].filter(Boolean).join(" · ");
-      out.push({ id, name, entries, status, line, latest, emergency: asc.some((l) => /EMERGENCY/i.test(l.access_mode || l.event_type)) });
+      const line = [count ? `${count} visit${count > 1 ? "s" : ""}` : "No visits yet", `last ${day(latest).toLowerCase()} ${time(latest)}`, last.why].filter(Boolean).join(" · ");
+      out.push({ id, name, visits, status, line, latest, emergency: asc.some((l) => /EMERGENCY/i.test(l.access_mode || l.event_type)) });
     });
     return out.sort((a, b) => utc(b.latest).getTime() - utc(a.latest).getTime());
   }, [logs, active]);
@@ -129,7 +192,7 @@ export default function DoctorAccessHistory() {
     <div className="space-y-4">
       <div>
         <h1 className="text-3xl font-medium tracking-[-0.03em]">Access log</h1>
-        <p className="mt-1 text-[15px] text-slate-600">One card per patient. Each patient sees exactly this trail in their app.</p>
+        <p className="mt-1 text-[15px] text-slate-600">One card per patient, split into visits. Each patient sees the same trail in their app.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <label className="relative min-w-[220px] flex-1">
@@ -164,27 +227,55 @@ export default function DoctorAccessHistory() {
               </span>
               <ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`} aria-hidden />
             </button>
-            {isOpen && (
-              <ol className="border-t border-slate-100 px-5 py-2">
-                {c.entries.map((e, i) => {
-                  const Icon = e.icon;
-                  const stamp = e.until && day(e.until) === day(e.timestamp) && time(e.until) !== time(e.timestamp) ? `${time(e.timestamp)} – ${time(e.until)}` : time(e.timestamp);
-                  return (
-                    <li key={e.id} className="relative flex gap-4 py-2.5">
-                      {i < c.entries.length - 1 && <span className="absolute left-[15px] top-11 bottom-0 w-0.5 bg-slate-200" aria-hidden />}
-                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${e.tone}`}><Icon className="h-4 w-4" aria-hidden /></span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[15px] font-medium text-slate-900">{e.text}</p>
-                        <p className="text-sm text-slate-500">
-                          {day(e.timestamp)}, {stamp}{e.count > 1 && ` · ${e.count} times`}
-                          {/EMERGENCY/i.test(e.access_mode) && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Emergency</span>}
-                        </p>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
+            {isOpen && c.visits.map((v, vi) => {
+              const vOpen = visitOpen[v.key] ?? vi === 0;
+              const pill = PILL[v.kind];
+              const endLine = v.kind === "live" ? { text: `Still open · ends ${time(clock(v.ends!))}`, cls: "text-emerald-700" }
+                : v.kind === "patient" ? { text: `Visit ended · ${first(c.name)} ended your access · ${time(v.end!)}`, cls: "text-red-700" }
+                : v.kind === "you" ? { text: `Visit ended · you ended the session · ${time(v.end!)}`, cls: "text-slate-600" }
+                : v.kind === "time" && v.start ? { text: `Visit ended · time ran out${v.end ? ` · ${time(v.end)}` : ""}`, cls: "text-slate-600" } : null;
+              const approval = v.rows.find((l) => l.event_type === "ACCESS_APPROVED");
+              return (
+                <div key={v.key} className="border-t border-slate-100 px-5 py-3">
+                  <button type="button" onClick={() => setVisitOpen((o) => ({ ...o, [v.key]: !vOpen }))} aria-expanded={vOpen}
+                    className="flex w-full cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${v.kind === "live" ? PILL.live.cls : "bg-slate-100 text-slate-600"}`}>{v.n ? `Visit ${v.n}${v.kind === "live" ? " · now" : ""}` : "Request"}</span>
+                    <span className="font-semibold">{span(v)}</span>
+                    {v.why && <span className="text-sm text-slate-500">· {v.why}</span>}
+                    {v.kind !== "live" && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${pill.cls}`}>{pill.label}</span>}
+                    <ChevronDown className={`ml-auto h-4 w-4 text-slate-400 transition-transform duration-200 ${vOpen ? "rotate-180" : ""}`} aria-hidden />
+                  </button>
+                  {!vOpen && v.tally && <p className="mt-1 text-sm text-slate-500">{v.tally}</p>}
+                  {vOpen && (
+                    <div className="pl-1 pt-2">
+                      {[v.before, v.entries].map((list, part) => (<div key={part}>
+                      {part === 1 && approval && <Edge cls="text-emerald-700" text={`Visit started · ${describe(approval).text} · ${time(approval.timestamp)}`} />}
+                      <ol>
+                        {list.map((e, i) => {
+                          const Icon = e.icon;
+                          const stamp = e.until && day(e.until) === day(e.timestamp) && time(e.until) !== time(e.timestamp) ? `${time(e.timestamp)} – ${time(e.until)}` : time(e.timestamp);
+                          return (
+                            <li key={e.id} className="relative flex gap-4 py-2">
+                              {i < list.length - 1 && <span className="absolute left-[15px] top-10 bottom-0 w-0.5 bg-slate-200" aria-hidden />}
+                              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${e.tone}`}><Icon className="h-4 w-4" aria-hidden /></span>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-[15px] font-medium text-slate-900">{e.text}</p>
+                                <p className="text-sm text-slate-500">
+                                  {stamp}{e.count > 1 && ` · ${e.count} times`}
+                                  {/EMERGENCY/i.test(e.access_mode) && <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Emergency</span>}
+                                </p>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                      </div>))}
+                      {endLine && <Edge cls={endLine.cls} text={endLine.text} />}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </section>
         );
       })}
