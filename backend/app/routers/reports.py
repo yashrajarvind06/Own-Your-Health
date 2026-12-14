@@ -51,6 +51,17 @@ def _require_doctor_patient(db: Session, doctor: User, patient_id: int) -> User:
     return db.get(User, patient_id)
 
 
+def _open_to_author(db: Session, doctor: User, rec: MedicalReport) -> None:
+    """A record the doctor adds mid-visit opens to them for the rest of that visit; the patient can stop it like any other."""
+    session = db.query(ActiveAccessSession).filter(
+        ActiveAccessSession.doctor_id == doctor.id, ActiveAccessSession.patient_id == rec.patient_id,
+        ActiveAccessSession.revoked_at.is_(None), ActiveAccessSession.expires_at > datetime.utcnow(),
+    ).order_by(ActiveAccessSession.expires_at.desc()).first()
+    if session:
+        db.add(ReportAccess(session_id=session.id, report_id=rec.id, granted_by=doctor.id, expires_at=session.expires_at))
+        db.commit()
+
+
 @router.get("/types")
 def record_types():
     return RECORD_TYPES
@@ -123,6 +134,7 @@ def save_dictation(
                       headers=Headers({"content-type": "application/pdf"}))
     rec = store_report(db, patient_id=body.patient_id, uploader=user, uploaded_by="DOCTOR", file=file,
                        record_type=dictation.KINDS[body.kind], record_date=day, summary=dictation.one_line(body.kind, note))
+    _open_to_author(db, user, rec)
     start_processing(db, background, rec)
     return serialize(rec, with_url=False)
 
@@ -178,6 +190,8 @@ def upload_report_by_provider(
     rec = store_report(db, patient_id=patient_id, uploader=user, uploaded_by=user.role.upper(), file=file,
                        record_type=record_type or ("Lab Report" if user.role == "lab" else None),
                        record_date=record_date, summary=summary, report_id=report_id)
+    if user.role == "doctor":
+        _open_to_author(db, user, rec)
     start_processing(db, background, rec)
     return serialize(rec, with_url=False)
 
