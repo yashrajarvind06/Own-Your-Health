@@ -66,7 +66,7 @@ class ReportAccessService:
             doctor_id=session.doctor_id,
             report_id="MULTIPLE",
             access_mode="normal",
-            reason=f"Granted {len(created_accesses)} reports until {expires_at}"
+            reason=f"Granted {len(created_accesses)} reports until {expires_at}; Records: {self._names([a.report_id for a in created_accesses])}"
         )
         return created_accesses
 
@@ -128,6 +128,11 @@ class ReportAccessService:
             ReportAccess.revoked_at.isnot(None)
         ).all()
 
+    def _names(self, report_ids: list[int]) -> str:
+        """Record names for the audit trail ("Lab report / Imaging"); commas would break the details format."""
+        rows = self.db.query(MedicalReport.record_type, MedicalReport.filename).filter(MedicalReport.id.in_(report_ids)).all() if report_ids else []
+        return " / ".join((t or f or "Record").replace(",", " ") for t, f in rows)
+
     def revoke_report_access(self, session_id: int, report_id: int, revoked_by: int):
         now = datetime.utcnow()
         access = self.db.query(ReportAccess).filter(
@@ -154,7 +159,7 @@ class ReportAccessService:
             doctor_id=doctor_id,
             report_id=str(report_id),
             access_mode="normal",
-            reason="Patient revoked specific report access"
+            reason=f"Patient revoked specific report access; Records: {self._names([report_id])}"
         )
         return True
 

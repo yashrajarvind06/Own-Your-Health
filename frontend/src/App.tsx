@@ -6,7 +6,6 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ForgotPassword from "./pages/ForgotPassword";
 import DoctorDashboard from "./pages/DoctorDashboard";
-import DoctorAccessHistory from "./pages/DoctorAccessHistory";
 import ProfilePage from "./pages/ProfilePage";
 import LabDashboard from "./pages/LabDashboard";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -138,9 +137,7 @@ export default function App() {
           <Route
             path="/doctor/logs"
             element={
-              <ProtectedRoute allowedRoles={["doctor"]} requireVerified>
-                <DoctorAccessHistory />
-              </ProtectedRoute>
+              <Navigate to="/doctor?view=logs" replace />
             }
           />
           <Route
@@ -151,7 +148,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/profile" element={localStorage.getItem("role") === "doctor" ? <Navigate to="/doctor?view=profile" replace /> : <ProfilePage />} />
         </Routes>
       </Layout>
     </AuthProvider>

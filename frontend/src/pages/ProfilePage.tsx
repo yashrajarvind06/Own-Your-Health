@@ -33,7 +33,8 @@ interface UserProfile {
     hpr_id?: string | null;
 }
 
-export default function ProfilePage() {
+/** embedded: shown inside the clinician dashboard, which has its own navigation */
+export default function ProfilePage({ embedded = false }: { embedded?: boolean }) {
     const { refreshUser } = useAuth();
     const [user, setUser] = useState<UserProfile | null>(null);
     const [loading, setLoading] = useState(true);
@@ -271,14 +272,14 @@ export default function ProfilePage() {
                                                 placeholder={registry === "HPR" ? "HPR1234567890" : "HFR1000000001"}
                                                 className={isVerifiedDoctor ? "bg-gray-50 text-gray-600 cursor-not-allowed" : ""}
                                             />
-                                            <Button
+                                            {!isVerifiedDoctor && <Button
                                                 type="button"
                                                 onClick={handleVerifyNow}
-                                                disabled={isVerifiedDoctor || !editHprId.trim()}
+                                                disabled={!editHprId.trim()}
                                                 title={isVerifiedDoctor ? `${registry} already verified` : `Verify your ${registry} ID`}
                                             >
                                                 Verify
-                                            </Button>
+                                            </Button>}
                                         </div>
                                         <p className="mt-2 text-xs text-gray-500">
                                             {isVerifiedDoctor ? "This registration ID is locked after verification." : `Enter your ${registry} registration ID and press Verify. It's checked against the registry instantly.`}
@@ -422,7 +423,7 @@ export default function ProfilePage() {
             </div>
 
             {/* 6. Footer Navigation */}
-            <div className="text-center pt-8 border-t border-gray-100 pb-4">
+            {!embedded && <div className="text-center pt-8 border-t border-gray-100 pb-4">
                 <Link to="/dashboard" className="group inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-semibold px-5 py-2.5 rounded-full hover:bg-blue-50 transition-all duration-200 text-sm">
                     <span className="text-center">
                         {isDoctor
@@ -432,7 +433,7 @@ export default function ProfilePage() {
                     </span>
                     <span className="group-hover:translate-x-1 transition-transform"><Icons.ArrowRight /></span>
                 </Link>
-            </div>
+            </div>}
         </div>
     );
 }

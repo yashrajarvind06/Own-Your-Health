@@ -579,12 +579,29 @@ class AccessService:
             else:
                 p_name = f"Patient {session.patient_id}"
 
+            # For the dashboard's patient cards: why, how long in total, and what is shared right now
+            # Approval deletes the request, so the purpose comes from its audit row
+            asked = self.db.query(AuditLog.details).filter(
+                AuditLog.actor_user_id == doctor_id, AuditLog.patient_id == session.patient_id,
+                AuditLog.details.like("Event: ACCESS_REQUESTED%"), AuditLog.created_at <= session.created_at + timedelta(minutes=1),
+            ).order_by(desc(AuditLog.created_at)).first()
+            code = asked and next((part.split(":", 1)[1].split()[0] for part in asked[0].split(", ") if part.startswith("ReasonCode")), None)
+            shared = self.db.query(ReportAccess, MedicalReport).join(MedicalReport, ReportAccess.report_id == MedicalReport.id).filter(
+                ReportAccess.session_id == session.id, ReportAccess.revoked_at.is_(None), ReportAccess.expires_at > now,
+                MedicalReport.deleted_at.is_(None),
+            ).order_by(desc(ReportAccess.granted_at)).all()
+            newest = shared[0] if shared and shared[0][0].granted_at and shared[0][0].granted_at > session.created_at + timedelta(minutes=1) else None
+
             output.append({
                 "patient_id": session.patient_id,
                 "patient_name": p_name,
                 "expires_at": session.expires_at,
                 "remaining_seconds": remaining,
-                "access_mode": "NORMAL"
+                "total_seconds": max(1, int((session.expires_at - session.created_at).total_seconds())),
+                "access_mode": "NORMAL",
+                "purpose": code,
+                "shared_count": len(shared),
+                "newest_shared": (newest[1].record_type or "a record") if newest else None,
             })
         
         return output

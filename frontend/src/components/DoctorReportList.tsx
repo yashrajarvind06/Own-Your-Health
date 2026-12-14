@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { api, fileUrl } from "../api";
 import { Button } from "./ui/Button";
 import { Lock, FileText, XCircle, Clock, Timer, Ban } from "lucide-react";
@@ -43,24 +43,32 @@ export default function DoctorReportList({ patientId, sessionId, showSummary = t
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [compareMode, setCompareMode] = useState(false);
 
+    const listRef = useRef<ReportItem[]>([]);
+    const accessRef = useRef<Record<number, ReportStatus>>({});
+    // Re-check every 5 s, so a record the patient shares or stops sharing shows up here on its own
     useEffect(() => {
+        listRef.current = [];
         loadData();
+        const t = window.setInterval(() => loadData(true), 5000);
+        return () => window.clearInterval(t);
     }, [sessionId, patientId]);
 
-    const loadData = async () => {
-        setLoading(true);
+    // quiet = background check: only the access endpoints, since every /reports/list call is written to the patient's audit log
+    const loadData = async (quiet = false) => {
+        if (!quiet) setLoading(true);
         setError(null);
         try {
             // 1. Fetch all reports for patient
-            let list = [];
-            try {
-                const listRes = await api(`/reports/list?patient_id=${patientId}`);
-                if (Array.isArray(listRes)) {
-                    list = listRes;
+            let list: ReportItem[] = quiet ? listRef.current : [];
+            const fetchList = async () => {
+                try {
+                    const listRes = await api(`/reports/list?patient_id=${patientId}`);
+                    if (Array.isArray(listRes)) list = listRes;
+                } catch (err) {
+                    console.warn("Failed to fetch report list:", err);
                 }
-            } catch (err) {
-                console.warn("Failed to fetch report list:", err);
-            }
+            };
+            if (!quiet) await fetchList();
 
             // 2. Fetch Active Access (Unlocked) for session
             const curActiveData: Record<number, { expires_at: string, access_type: string }> = {};
@@ -77,6 +85,9 @@ export default function DoctorReportList({ patientId, sessionId, showSummary = t
             } catch (err) {
                 console.warn("Failed to fetch unlocked reports:", err);
             }
+
+            // Newly shared (new to the list, or locked until now): fetch the list once, since it hides locked records' contents
+            if (quiet && Object.keys(curActiveData).some((id) => !list.some((r) => r.id === Number(id)) || accessRef.current[Number(id)] !== "UNLOCKED")) await fetchList();
 
             // 3. Fetch Revoked Access
             let revokedIds = new Set<number>();
@@ -127,6 +138,8 @@ export default function DoctorReportList({ patientId, sessionId, showSummary = t
                 }
             });
 
+            listRef.current = list;
+            accessRef.current = statusMap;
             setReports(list);
             setAccessMap(statusMap);
             setActiveAccessData(curActiveData);

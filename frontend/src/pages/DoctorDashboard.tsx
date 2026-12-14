@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Html5QrcodeScanner } from "html5-qrcode";
 import { Link, useSearchParams } from "react-router-dom";
-import { AlertTriangle, BadgeCheck, Clock3, EyeOff, Inbox, LogOut, Mic, QrCode, ScanLine, ScrollText, Search, ShieldCheck, Upload, UserRound, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Clock3, EyeOff, Inbox, LogOut, Mic, QrCode, ScanLine, ScrollText, Search, ShieldCheck, Upload, UserRound, Users } from "lucide-react";
 import DictationModal from "../components/DictationModal";
 import { useAuth } from "../context/AuthContext";
 import { api, apiForm } from "../api";
@@ -12,6 +12,8 @@ import DoctorReportList from "../components/DoctorReportList";
 import { SharedHistoryPanel } from "../components/DoctorRecordTools";
 import { ACCESS_PURPOSES } from "../purposes";
 import TrustPanel from "../components/TrustPanel";
+import DoctorAccessHistory from "./DoctorAccessHistory";
+import ProfilePage from "./ProfilePage";
 import { LogoMark, Wordmark } from "../components/OwnYourHealthLogo";
 
 type ActiveSession = {
@@ -20,6 +22,10 @@ type ActiveSession = {
   expires_at: string;
   remaining_seconds: number;
   access_mode: string;
+  total_seconds?: number;
+  purpose?: string | null;
+  shared_count?: number;
+  newest_shared?: string | null;
 };
 
 type PatientHistoryRow = {
@@ -32,7 +38,8 @@ type PatientHistoryRow = {
 type Outgoing = { id: number; patient_id: number; patient_name: string; access_reason: string | null };
 type Summary = { age: number | null; gender: string | null; blood_group: string | null; abha_number: string | null;
   allergies: string[]; chronic_conditions: string[]; current_medications: string[]; latest_vitals: string[] };
-type View = "patients" | "requests" | "trust";
+type View = "patients" | "requests" | "trust" | "logs" | "profile";
+const VIEWS: View[] = ["patients", "requests", "trust", "logs", "profile"];
 
 const purposeLabel = (code: string | null) => ACCESS_PURPOSES.find((p) => p.code === code)?.label ?? "Access";
 
@@ -78,7 +85,8 @@ export default function DoctorDashboard() {
   const [doctorReportName, setDoctorReportName] = useState("");
   const [doctorReportFile, setDoctorReportFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [view, setView] = useState<View>("patients");
+  // ?view=logs|profile opens a section directly (the old /doctor/logs and /profile links land here)
+  const [view, setView] = useState<View>(() => VIEWS.find((v) => v === searchParams.get("view")) ?? "patients");
   const [detailTab, setDetailTab] = useState<"timeline" | "history">("timeline");
   const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -88,6 +96,7 @@ export default function DoctorDashboard() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [pastPatient, setPastPatient] = useState<PatientHistoryRow | null>(null);
   const [dictationFor, setDictationFor] = useState<{ patient_id: number; patient_name: string } | null>(null);
+  const [allPast, setAllPast] = useState(false);
 
   const selectedSession = useMemo(
     () => activeSessions.find((row) => row.patient_id === selectedPatientId) ?? null,
@@ -113,8 +122,7 @@ export default function DoctorDashboard() {
       setSelectedPatientId((current) => {
         const requested = Number(searchParams.get("patientId"));
         if (requested && rows.some((row: ActiveSession) => row.patient_id === requested)) return requested;
-        if (current && rows.some((row: ActiveSession) => row.patient_id === current)) return current;
-        return rows[0]?.patient_id ?? null;
+        return current; // a scanned patient stays picked while waiting, and opens once they approve
       });
     } catch (error: any) {
       pushToast(error.message || "Failed to load active patients", "error");
@@ -166,7 +174,7 @@ export default function DoctorDashboard() {
   // Cmd/Ctrl+K jumps to patient search
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setView("patients"); setTimeout(() => searchRef.current?.focus()); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setView("patients"); showOverview(); setTimeout(() => searchRef.current?.focus()); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -203,11 +211,12 @@ export default function DoctorDashboard() {
 
   useEffect(() => {
     if (!selectedPatientId) return;
-    if (!activeSessions.some((row) => row.patient_id === selectedPatientId)) {
+    // Access ended (or never started) and nothing is waiting: back to the overview
+    if (!activeSessions.some((row) => row.patient_id === selectedPatientId) && !outgoing.some((r) => r.patient_id === selectedPatientId)) {
       setSelectedSessionId(null);
-      setSelectedPatientId(activeSessions[0]?.patient_id ?? null);
+      setSelectedPatientId(null);
     }
-  }, [activeSessions, selectedPatientId]);
+  }, [activeSessions, outgoing, selectedPatientId]);
 
   async function handleScannedToken(token: string) {
     try {
@@ -324,15 +333,14 @@ export default function DoctorDashboard() {
   const q = search.trim().toLowerCase();
   const match = (name: string) => !q || name.toLowerCase().includes(q);
   const focusRing = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
+  // Patients always lands on the overview, even while a patient is open
+  const showOverview = () => { setPastPatient(null); setSelectedPatientId(null); };
   const navItem = (key: View, label: string, icon: ReactNode, badge?: number) => (
-    <button key={key} type="button" onClick={() => setView(key)} aria-current={view === key ? "page" : undefined}
+    <button key={key} type="button" onClick={() => { setView(key); if (key === "patients") showOverview(); }} aria-current={view === key ? "page" : undefined}
       className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[15px] transition-colors ${focusRing} ${view === key ? "bg-blue-50 font-semibold text-blue-800" : "text-slate-700 hover:bg-slate-100"}`}>
       {icon}<span className="flex-1">{label}</span>
       {!!badge && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${badge} new`}>{badge}</span>}
     </button>
-  );
-  const navLink = (to: string, label: string, icon: ReactNode) => (
-    <Link to={to} className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] text-slate-700 transition-colors hover:bg-slate-100 ${focusRing}`}>{icon}{label}</Link>
   );
   const groupLabel = (text: string, count?: number) => (
     <div className="flex items-center justify-between px-3 pb-1.5 pt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -351,9 +359,27 @@ export default function DoctorDashboard() {
     { label: "Past patients", value: historyPatients.length, note: "access has ended", tone: "text-slate-700" },
   ];
   const allergies = summary?.allergies ?? [];
+  const backBar = (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <button type="button" onClick={() => { setPastPatient(null); setSelectedPatientId(null); }}
+        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 font-semibold text-blue-700 hover:bg-blue-50 ${focusRing}`}>
+        <ArrowLeft className="h-4 w-4" aria-hidden />All patients
+      </button>
+      {activeSessions.length > 1 && (
+        <label className="flex items-center gap-2 text-slate-500">Switch patient
+          <select value={pastPatient ? "" : String(selectedPatientId ?? "")} onChange={(e) => { setPastPatient(null); setSelectedPatientId(Number(e.target.value)); }}
+            className="rounded-full border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-600/30">
+            {pastPatient && <option value="">Choose…</option>}
+            {activeSessions.map((s) => <option key={s.patient_id} value={s.patient_id}>{s.patient_name}</option>)}
+          </select>
+          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">{activeSessions.length} active</span>
+        </label>
+      )}
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 lg:grid lg:h-screen lg:grid-cols-[248px_312px_minmax(0,1fr)] lg:overflow-hidden">
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 lg:grid lg:h-screen lg:grid-cols-[248px_minmax(0,1fr)] lg:overflow-hidden">
       {toast && (
         <div className="fixed right-4 top-4 z-[60]" role="status">
           <div className={`rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg ${toast.tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"}`}>
@@ -375,8 +401,8 @@ export default function DoctorDashboard() {
           {navItem("patients", "Patients", <Users className="h-5 w-5" aria-hidden />)}
           {navItem("requests", "Requests", <Inbox className="h-5 w-5" aria-hidden />, incomingCount)}
           {navItem("trust", "Trust score", <BadgeCheck className="h-5 w-5" aria-hidden />)}
-          {navLink("/doctor/logs", "Access log", <ScrollText className="h-5 w-5" aria-hidden />)}
-          {navLink("/profile", "Profile", <UserRound className="h-5 w-5" aria-hidden />)}
+          {navItem("logs", "Access log", <ScrollText className="h-5 w-5" aria-hidden />)}
+          {navItem("profile", "Profile", <UserRound className="h-5 w-5" aria-hidden />)}
         </nav>
         <div className="mt-auto hidden items-center gap-3 border-t border-slate-200 px-1 pt-3 lg:flex">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-sm font-semibold text-blue-800">{initials(doctorName)}</div>
@@ -393,7 +419,7 @@ export default function DoctorDashboard() {
       </aside>
 
       {!isVerifiedDoctor ? (
-        <main className="p-4 lg:col-span-2 lg:overflow-y-auto lg:p-10">
+        <main className="p-4 lg:overflow-y-auto lg:p-10">
           <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-7">
             <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50"><ShieldCheck className="h-6 w-6 text-amber-700" aria-hidden /></span>
             <h1 className="mt-4 text-2xl font-medium tracking-[-0.03em]">Verify your HPR ID</h1>
@@ -405,84 +431,28 @@ export default function DoctorDashboard() {
           </div>
         </main>
       ) : view === "requests" ? (
-        <main className="space-y-4 p-4 lg:col-span-2 lg:overflow-y-auto lg:p-10">
+        <main className="space-y-4 p-4 lg:overflow-y-auto lg:p-10">
           <h1 className="text-3xl font-medium tracking-[-0.03em]">Requests</h1>
           <p className="text-[15px] text-slate-600">Patients who found you in the directory and asked you to see their records.</p>
           <DoctorNotifications onActionComplete={() => { loadActiveSessions(); loadHistoryPatients(); loadOutgoing(); }} />
           {incomingCount === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-slate-500">No requests right now.</div>}
         </main>
+      ) : view === "logs" ? (
+        <main className="p-4 lg:overflow-y-auto lg:p-10"><div className="mx-auto max-w-3xl"><DoctorAccessHistory /></div></main>
+      ) : view === "profile" ? (
+        <main className="py-4 lg:overflow-y-auto lg:py-10"><ProfilePage embedded /></main>
       ) : view === "trust" ? (
-        <main className="max-w-2xl space-y-4 p-4 lg:col-span-2 lg:overflow-y-auto lg:p-10">
+        <main className="max-w-2xl space-y-4 p-4 lg:overflow-y-auto lg:p-10">
           <h1 className="text-3xl font-medium tracking-[-0.03em]">Trust score</h1>
           <TrustPanel />
         </main>
       ) : (
         <>
-          {/* Patient list */}
-          <section className="flex flex-col border-b border-slate-200 bg-white/60 p-3 lg:overflow-hidden lg:border-b-0 lg:border-r" aria-label="Patients">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
-              <input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search patients" aria-label="Search patients"
-                className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-12 text-[15px] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/30" />
-              <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-slate-50 px-1.5 text-xs text-slate-500">⌘K</kbd>
-            </div>
-            <div className="mt-1 lg:flex-1 lg:overflow-y-auto">
-              {groupLabel("Active now", activeSessions.length)}
-              {activeSessions.filter((s) => match(s.patient_name)).map((s) => {
-                const on = s.patient_id === selectedPatientId;
-                return (
-                  <button key={s.patient_id} type="button" onClick={() => { setPastPatient(null); setSelectedPatientId(s.patient_id); }} aria-current={on && !pastPatient ? "true" : undefined}
-                    className={`relative flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors ${focusRing} ${on ? "bg-blue-50" : "hover:bg-slate-100"}`}>
-                    {on && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-blue-600" aria-hidden />}
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-semibold text-emerald-800">{initials(s.patient_name)}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className={`block truncate text-[15px] font-semibold ${on ? "text-blue-900" : ""}`}>{s.patient_name}</span>
-                      <span className="flex items-center gap-1 text-sm text-emerald-700"><Clock3 className="h-3.5 w-3.5" aria-hidden />{fmtRemaining(s.remaining_seconds)}</span>
-                    </span>
-                  </button>
-                );
-              })}
-              {activeSessions.length === 0 && <p className="px-3 py-2 text-sm text-slate-500">No one yet. Scan a patient's QR to start.</p>}
-
-              {outgoing.length > 0 && groupLabel("Waiting for patient", outgoing.length)}
-              {outgoing.filter((r) => match(r.patient_name)).map((r) => (
-                <div key={r.id} className="flex items-center gap-3 px-3 py-2.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800"><Clock3 className="h-4 w-4" aria-hidden /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold">{r.patient_name}</span>
-                    <span className="block text-sm text-amber-800">{purposeLabel(r.access_reason)} · waiting for approval</span>
-                  </span>
-                </div>
-              ))}
-
-              {historyPatients.length > 0 && groupLabel("Past", historyPatients.length)}
-              {historyPatients.filter((p) => match(p.patient_name)).map((p) => {
-                const on = pastPatient?.patient_id === p.patient_id;
-                return (
-                  <div key={p.patient_id} className={`relative flex items-center rounded-lg transition-colors ${on ? "bg-blue-50" : "hover:bg-slate-100"}`}>
-                    {on && <span className="absolute inset-y-2 left-0 w-1 rounded-full bg-blue-600" aria-hidden />}
-                    <button type="button" onClick={() => setPastPatient(p)} aria-current={on ? "true" : undefined}
-                      className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left ${focusRing}`}>
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-semibold text-slate-600">{initials(p.patient_name)}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className={`block truncate text-[15px] font-semibold ${on ? "text-blue-900" : ""}`}>{p.patient_name}</span>
-                        <span className="block text-sm text-slate-500">Last seen {fmtDate(p.last_accessed_at)}</span>
-                      </span>
-                    </button>
-                    <button type="button" onClick={() => setDictationFor({ patient_id: p.patient_id, patient_name: p.patient_name })} aria-label={`Record a note for ${p.patient_name}`} title="Record a note"
-                      className={`mr-1 cursor-pointer rounded-lg p-2.5 text-slate-500 hover:bg-white hover:text-blue-700 ${focusRing}`}>
-                      <Mic className="h-4 w-4" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
           {/* Patient detail, or today's overview when no patient is open */}
           <main className="p-4 lg:overflow-y-auto lg:px-8 lg:py-7">
             {pastPatient ? (
               <div className="mx-auto max-w-3xl space-y-5">
+                {backBar}
                 <header className="rounded-2xl border border-slate-200 bg-white p-5">
                   <div className="flex flex-wrap items-start gap-4">
                     <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-slate-200 text-lg font-semibold text-slate-600">{initials(pastPatient.patient_name)}</span>
@@ -510,80 +480,160 @@ export default function DoctorDashboard() {
                 </section>
               </div>
             ) : !sessionActive || !selectedSession || !selectedSessionId ? (
-              <div className="mx-auto max-w-3xl space-y-6">
-                <header>
-                  <p className="text-sm font-semibold text-slate-500">{today}</p>
-                  <h1 className="mt-1 text-3xl font-medium tracking-[-0.03em]">{greeting}, {doctorName.split(" ").slice(0, 2).join(" ")}</h1>
+              <div className="mx-auto max-w-6xl space-y-6">
+                <header className="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-500">{today}</p>
+                    <h1 className="mt-1 text-3xl font-medium tracking-[-0.03em]">{greeting}, {doctorName.split(" ").slice(0, 2).join(" ")}</h1>
+                  </div>
+                  <label className="relative w-full sm:w-80">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden />
+                    <input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search patients" aria-label="Search patients"
+                      className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-12 text-[15px] focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/30" />
+                    <kbd className="absolute right-3 top-1/2 -translate-y-1/2 rounded border border-slate-200 bg-slate-50 px-1.5 text-xs text-slate-500">⌘K</kbd>
+                  </label>
                 </header>
                 <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                   {stats.map((s) => {
                     const body = (<>
-                      <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{s.label}</div>
-                      <div className={`mt-2 text-3xl font-semibold tabular-nums ${s.tone}`}>{s.value}</div>
-                      <div className="mt-1 text-sm text-slate-500">{s.note}</div>
+                      <div className={`text-3xl font-semibold tabular-nums ${s.tone}`}>{s.value}</div>
+                      <div className="mt-1 text-sm font-semibold">{s.label}</div>
+                      <div className="text-xs text-slate-500">{s.note}</div>
                     </>);
                     return s.onClick
-                      ? <button key={s.label} type="button" onClick={s.onClick} className={`flex cursor-pointer flex-col items-start justify-start rounded-xl border border-slate-200 bg-white p-4 text-left transition-[border-color,transform,box-shadow] duration-150 ease-ui hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_8px_24px_rgba(17,17,17,0.08)] motion-reduce:transform-none ${focusRing}`}>{body}</button>
-                      : <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-4">{body}</div>;
+                      ? <button key={s.label} type="button" onClick={s.onClick} className={`flex cursor-pointer flex-col items-start justify-start rounded-2xl border border-slate-200 bg-white p-4 text-left transition-[border-color,transform,box-shadow] duration-150 ease-ui hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_8px_24px_rgba(17,17,17,0.08)] motion-reduce:transform-none ${focusRing}`}>{body}</button>
+                      : <div key={s.label} className="rounded-2xl border border-slate-200 bg-white p-4">{body}</div>;
                   })}
                 </div>
-                <section className="flex flex-col items-start gap-5 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center">
-                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-blue-50"><QrCode className="h-7 w-7 text-blue-700" aria-hidden /></span>
-                  <div className="flex-1">
-                    <h2 className="text-lg font-semibold">{activeSessions.length ? "Pick a patient on the left, or see someone new" : "See a patient"}</h2>
-                    <p className="mt-1 text-[15px] text-slate-600">Scan the QR on their phone and choose a purpose. Their records open here once they approve.</p>
-                  </div>
-                  <Button className="h-11 shrink-0" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" aria-hidden />Scan patient QR</Button>
+
+                <section aria-label="Active now">
+                  {groupLabel("Active now", activeSessions.length)}
+                  {activeSessions.length === 0 ? (
+                    <div className="flex flex-col items-start gap-5 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center">
+                      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-blue-50"><QrCode className="h-7 w-7 text-blue-700" aria-hidden /></span>
+                      <div className="flex-1">
+                        <h2 className="text-lg font-semibold">See a patient</h2>
+                        <p className="mt-1 text-[15px] text-slate-600">Scan the QR on their phone and choose a purpose. Their records open here once they approve.</p>
+                      </div>
+                      <Button className="h-11 shrink-0" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" aria-hidden />Scan patient QR</Button>
+                    </div>
+                  ) : (
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      {activeSessions.filter((s) => match(s.patient_name)).map((s) => {
+                        const frac = Math.min(1, s.remaining_seconds / (s.total_seconds || s.remaining_seconds || 1));
+                        const low = s.remaining_seconds < 600;
+                        const shared = s.shared_count ?? 0;
+                        return (
+                          <article key={s.patient_id} className="rounded-2xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-[0_8px_24px_rgba(17,17,17,0.06)]">
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-100 font-semibold text-emerald-800">{initials(s.patient_name)}</span>
+                              <div className="min-w-0 flex-1">
+                                <h3 className="truncate text-lg font-semibold">{s.patient_name}</h3>
+                                <p className="text-sm text-slate-500">{purposeLabel(s.purpose ?? null)}</p>
+                              </div>
+                            </div>
+                            <div className="mt-4 flex items-center justify-between gap-3 text-sm">
+                              <span className={`font-semibold ${low ? "text-amber-700" : "text-emerald-700"}`}>{fmtRemaining(s.remaining_seconds)}</span>
+                              <span className="truncate text-slate-500">{shared ? `${shared} record${shared > 1 ? "s" : ""} shared` : "Profile only, no records shared"}{s.newest_shared ? ` · new: ${s.newest_shared}` : ""}</span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 rounded-full bg-slate-100" aria-hidden><div className={`h-1.5 rounded-full ${low ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${Math.max(3, frac * 100)}%` }} /></div>
+                            <div className="mt-4 flex gap-2">
+                              <Button className="h-10 flex-1" onClick={() => { setPastPatient(null); setSelectedPatientId(s.patient_id); }}>{shared ? "Open records" : "Open profile"}</Button>
+                              <Button variant="outline" className="h-10" onClick={() => setDictationFor({ patient_id: s.patient_id, patient_name: s.patient_name })}><Mic className="mr-2 h-4 w-4" aria-hidden />Record note</Button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
                 </section>
-                <ol className="grid gap-3 sm:grid-cols-3">
-                  {[["Scan", "The patient shows a QR that expires in minutes."], ["Request", "You pick a purpose; the patient sees it before approving."], ["Review", "Records stay open only for the time they allow."]].map(([t, d], n) => (
-                    <li key={t} className="rounded-xl border border-slate-200 bg-white p-4">
-                      <span className="text-sm font-semibold text-blue-700">Step {n + 1}</span>
-                      <div className="mt-1 font-semibold">{t}</div>
-                      <p className="mt-1 text-sm text-slate-600">{d}</p>
-                    </li>
-                  ))}
-                </ol>
+
+                {(outgoing.length > 0 || historyPatients.length > 0) && (
+                  <div className="grid gap-6 lg:grid-cols-2">
+                    <section aria-label="Waiting for patient">
+                      {groupLabel("Waiting for patient", outgoing.length)}
+                      {outgoing.length === 0 ? <p className="px-3 text-sm text-slate-500">Nobody right now.</p> : (
+                        <div className="space-y-2">
+                          {outgoing.filter((r) => match(r.patient_name)).map((r) => (
+                            <div key={r.id} className="flex items-center gap-3 rounded-2xl border border-dashed border-amber-300 bg-amber-50/50 p-4">
+                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800"><Clock3 className="h-4 w-4" aria-hidden /></span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-semibold">{r.patient_name}</span>
+                                <span className="block text-sm text-amber-800">{purposeLabel(r.access_reason)} · they approve on their phone</span>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                    <section aria-label="Seen before">
+                      {groupLabel("Seen before", historyPatients.length)}
+                      {historyPatients.length === 0 ? <p className="px-3 text-sm text-slate-500">No past patients yet.</p> : (
+                        <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                          {historyPatients.filter((p) => match(p.patient_name)).slice(0, allPast || q ? undefined : 4).map((p) => (
+                            <div key={p.patient_id} className="flex items-center hover:bg-slate-50">
+                              <button type="button" onClick={() => setPastPatient(p)} className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 py-2.5 text-left ${focusRing}`}>
+                                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-semibold text-slate-600">{initials(p.patient_name)}</span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[15px] font-semibold">{p.patient_name}</span>
+                                  <span className="block text-xs text-slate-500">Last seen {fmtDate(p.last_accessed_at)}</span>
+                                </span>
+                              </button>
+                              <button type="button" onClick={() => setDictationFor({ patient_id: p.patient_id, patient_name: p.patient_name })}
+                                className={`mr-2 cursor-pointer rounded-lg px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 ${focusRing}`}>Record note</button>
+                            </div>
+                          ))}
+                          {historyPatients.length > 4 && !q && (
+                            <button type="button" onClick={() => setAllPast(!allPast)} className={`w-full cursor-pointer px-4 py-2.5 text-left text-sm font-semibold text-blue-700 hover:bg-slate-50 ${focusRing}`}>
+                              {allPast ? "Show fewer" : `Show all ${historyPatients.length}`}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </section>
+                  </div>
+                )}
               </div>
             ) : (
-              <div className="mx-auto max-w-5xl space-y-5">
-                <header className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <div className="flex flex-wrap items-start gap-4">
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-lg font-semibold text-emerald-800">{initials(selectedSession.patient_name)}</span>
-                    <div className="min-w-0 flex-1">
-                      <h1 className="text-2xl font-medium tracking-[-0.03em]">{selectedSession.patient_name}</h1>
-                      <p className="mt-0.5 text-[15px] text-slate-600">
-                        {[summary?.age && `${summary.age} yrs`, summary?.gender && summary.gender[0].toUpperCase() + summary.gender.slice(1), summary?.blood_group && `Blood ${summary.blood_group}`].filter(Boolean).join(" · ") || "Details loading…"}
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                          <Clock3 className="h-4 w-4" aria-hidden />Access ends in {fmtRemaining(selectedSession.remaining_seconds).replace(" left", "")}
-                        </span>
-                        {summary?.abha_number && (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold text-slate-700">
-                            <BadgeCheck className="h-4 w-4 text-emerald-700" aria-hidden />ABHA {summary.abha_number}
-                          </span>
-                        )}
-                      </div>
+              <div className="mx-auto max-w-6xl space-y-4">
+                {backBar}
+                <header className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 bg-white p-5">
+                  <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xl font-semibold text-emerald-800">{initials(selectedSession.patient_name)}</span>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-2xl font-medium tracking-[-0.03em]">{selectedSession.patient_name}</h1>
+                    <p className="mt-0.5 text-[15px] text-slate-600">
+                      {[summary?.age && `${summary.age} yrs`, summary?.gender && summary.gender[0].toUpperCase() + summary.gender.slice(1), summary?.blood_group && `Blood ${summary.blood_group}`, selectedSession.purpose && purposeLabel(selectedSession.purpose)].filter(Boolean).join(" · ") || (summary ? "No age or blood group on file" : "Loading details…")}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {allergies.map((a) => <span key={a} className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 ring-1 ring-red-200">Allergy: {a}</span>)}
+                      {summary?.abha_number && <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700"><BadgeCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden />ABHA {summary.abha_number}</span>}
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button onClick={() => setDictationFor({ patient_id: selectedSession.patient_id, patient_name: selectedSession.patient_name })}>
-                        <Mic className="mr-2 h-4 w-4" aria-hidden />Record note
+                  </div>
+                  {(() => {
+                    const frac = Math.min(1, selectedSession.remaining_seconds / (selectedSession.total_seconds || selectedSession.remaining_seconds || 1));
+                    const low = selectedSession.remaining_seconds < 600;
+                    const mins = Math.ceil(selectedSession.remaining_seconds / 60);
+                    return (
+                      <div className={`flex items-center gap-3 rounded-xl px-4 py-3 ${low ? "bg-amber-50" : "bg-emerald-50"}`} role="timer" aria-label={`Access ends in ${fmtRemaining(selectedSession.remaining_seconds).replace(" left", "")}`}>
+                        <div className="relative h-11 w-11 rounded-full" style={{ background: `conic-gradient(${low ? "#f59e0b" : "#10b981"} ${frac * 360}deg, ${low ? "#fde68a" : "#d1fae5"} 0)` }}>
+                          <div className={`absolute inset-1.5 rounded-full ${low ? "bg-amber-50" : "bg-emerald-50"}`} />
+                        </div>
+                        <div><div className={`text-lg font-semibold ${low ? "text-amber-800" : "text-emerald-800"}`}>{mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`}</div><div className={`text-xs font-semibold ${low ? "text-amber-700" : "text-emerald-700"}`}>access left</div></div>
+                      </div>
+                    );
+                  })()}
+                  <div className="flex flex-col gap-2">
+                    <Button className="h-10" onClick={() => setDictationFor({ patient_id: selectedSession.patient_id, patient_name: selectedSession.patient_name })}>
+                      <Mic className="mr-2 h-4 w-4" aria-hidden />Record note
+                    </Button>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" className="flex-1" onClick={() => setUploadPatient({ patient_id: selectedSession.patient_id, patient_name: selectedSession.patient_name })}>
+                        <Upload className="mr-1.5 h-4 w-4" aria-hidden />Upload
                       </Button>
-                      <Button variant="outline" onClick={() => setUploadPatient({ patient_id: selectedSession.patient_id, patient_name: selectedSession.patient_name })}>
-                        <Upload className="mr-2 h-4 w-4" aria-hidden />Upload report
-                      </Button>
-                      <Button variant="outline" className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => handleEndSession(selectedSession.patient_id)}>End session</Button>
+                      <Button size="sm" variant="outline" className="border-red-200 text-red-700 hover:bg-red-50" onClick={() => handleEndSession(selectedSession.patient_id)}>End</Button>
                     </div>
                   </div>
                 </header>
-
-                {summary && allergies.length > 0 && (
-                  <div role="note" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-800">
-                    <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
-                    <p className="text-[15px]"><span className="font-semibold">Allergies:</span> {allergies.join(", ")}</p>
-                  </div>
-                )}
 
                 {summary && (
                   <div className="grid gap-3 md:grid-cols-3">
