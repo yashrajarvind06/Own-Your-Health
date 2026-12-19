@@ -82,7 +82,8 @@ export function AiValues({ values }: { values: AiValue[] }) {
 
 type Cited = { name: string; detail: string; report_ids: number[] };
 type SharedHistory = {
-    overview: string; conditions: Cited[]; medications: Cited[]; allergies: string[];
+    overview: string; doctor_note?: string; conditions: Cited[]; medications: Cited[]; allergies: string[];
+    next_steps?: { title: string; due?: string }[];
     trends: { name: string; change: string; direction: string }[]; events: { date: string; title: string; detail?: string }[];
     source: "AI" | "RULES"; report_count: number; generated_at: string; shared_at: string;
 };
@@ -107,12 +108,13 @@ export function SharedHistoryPanel({ patientId }: { patientId: number }) {
                 <AiChip label={h.source === "AI" ? "AI summary · shared by patient" : "Summary · shared by patient"} />
                 <span className="text-xs text-slate-500">From {h.report_count} reports · {new Date(h.generated_at).toLocaleDateString()}</span>
             </div>
-            <p className="rounded-lg border-l-4 border-violet-500 bg-violet-50 p-3 text-[15px] text-slate-800">{h.overview}</p>
+            <p className="rounded-lg border-l-4 border-violet-500 bg-violet-50 p-3 text-[15px] text-slate-800">{h.doctor_note || h.overview}</p>
             <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2">
                 {list("Conditions", h.conditions)}
                 {list("Medicines", h.medications)}
                 {h.allergies.length > 0 && <><dt className="text-slate-500">Allergies</dt><dd className="font-semibold text-red-700">{h.allergies.join(", ")}</dd></>}
                 {h.trends.length > 0 && <><dt className="text-slate-500">Trends</dt><dd>{h.trends.map(t => `${t.name}: ${t.change || t.direction}`).join("; ")}</dd></>}
+                {!!h.next_steps?.length && <><dt className="text-slate-500">Next steps</dt><dd>{h.next_steps.map(n => n.due ? `${n.title} (due ${n.due})` : n.title).join("; ")}</dd></>}
                 {h.events.length > 0 && <><dt className="text-slate-500">Key events</dt><dd>{h.events.map(e => `${e.title} (${e.date})`).join("; ")}</dd></>}
             </dl>
             <p className="text-xs text-slate-500">Generated from the patient's records. Check against the source reports before clinical decisions.</p>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "@/lib/session";
@@ -9,6 +9,7 @@ import HistoryList from "./HistoryList";
 import { Group, Muted, Row, Segmented, pressFx, ui } from "./ui";
 import { SkeletonCard } from "./Loading";
 import { requestWatch } from "./HomeLive";
+import { Sheet } from "./Sheet";
 
 type Trust = { score: number; rating_avg: number | null; rating_count: number; hospital: string | null };
 type Pending = { id: number; doctor_name: string | null; access_reason: string | null; reason_note: string | null; created_at: string; doctor_trust?: Trust };
@@ -253,10 +254,7 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
         {tab === "history" && <HistoryList />}
       </ScrollView>
 
-      <Modal visible={!!reviewing} transparent animationType="slide" onRequestClose={() => setReviewing(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setReviewing(null)} accessibilityLabel="Close" />
-        <View style={styles.sheet}>
-          <View style={styles.grabber} />
+      <Sheet visible={!!reviewing} onClose={() => setReviewing(null)} style={styles.sheet}>
           <View style={styles.sheetHead}>
             <Pressable onPress={() => setReviewing(null)} hitSlop={10} accessibilityRole="button"><Text style={styles.sheetLink}>Cancel</Text></Pressable>
             <Text style={styles.sheetTitle}>Allow access</Text>
@@ -277,13 +275,9 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
               })}
             </Group>
           </ScrollView>
-        </View>
-      </Modal>
+      </Sheet>
 
-      <Modal visible={!!adding} transparent animationType="slide" onRequestClose={() => setAdding(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setAdding(null)} accessibilityLabel="Close" />
-        <View style={styles.sheet}>
-          <View style={styles.grabber} />
+      <Sheet visible={!!adding} onClose={() => setAdding(null)} style={styles.sheet}>
           <View style={styles.sheetHead}>
             <Pressable onPress={() => setAdding(null)} hitSlop={10} accessibilityRole="button"><Text style={styles.sheetLink}>Cancel</Text></Pressable>
             <Text style={styles.sheetTitle}>Share more records</Text>
@@ -308,8 +302,7 @@ export default function AccessPanel({ patientId, header }: { patientId?: number;
               })()}
             </Group>
           </ScrollView>
-        </View>
-      </Modal>
+      </Sheet>
     </View>
   );
 }
@@ -340,9 +333,7 @@ const styles = StyleSheet.create({
   empty: { alignItems: "center", gap: 8, paddingTop: 50, paddingHorizontal: 32 },
   emptyTitle: { fontSize: 20, fontWeight: "700", color: colors.text },
   label: { fontWeight: "700", color: colors.text, fontSize: 15 },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.35)" },
   sheet: { maxHeight: "88%", backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 16, paddingTop: 8, width: "100%", maxWidth: 560, alignSelf: "center" },
-  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: "#cfd6e2", alignSelf: "center", marginBottom: 8 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, marginBottom: 6 },
   sheetTitle: { fontSize: 17, fontWeight: "700", color: colors.text },
   sheetLink: { color: colors.primary, fontSize: 17 },

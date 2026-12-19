@@ -18,7 +18,7 @@ export default function KeyFeatures() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                    <div className="group relative bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-100 overflow-hidden">
+                    <div className="group relative bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-shadow duration-300 border border-gray-100 overflow-hidden">
                         <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-10 transition-opacity">
                             <QrCode size={120} className="text-gray-400" />
                         </div>
@@ -36,7 +36,7 @@ export default function KeyFeatures() {
                         </p>
                     </div>
 
-                    <div className="group relative bg-white rounded-2xl p-8 shadow-md hover:shadow-2xl transition-all duration-300 border border-red-100 md:-mt-4 md:mb-4 bg-gradient-to-b from-white to-red-50/30 ring-1 ring-red-100 hover:ring-red-200">
+                    <div className="group relative bg-white rounded-2xl p-8 shadow-md hover:shadow-2xl transition-shadow duration-300 border border-red-100 md:-mt-4 md:mb-4 bg-gradient-to-b from-white to-red-50/30 ring-1 ring-red-100 hover:ring-red-200">
                         <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
                             <QrCode size={120} className="text-red-600" />
                         </div>
@@ -59,7 +59,7 @@ export default function KeyFeatures() {
                         </div>
                     </div>
 
-                    <div className="group relative bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-100 overflow-hidden">
+                    <div className="group relative bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-shadow duration-300 border border-gray-100 overflow-hidden">
                         <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-10 transition-opacity">
                             <Activity size={120} className="text-gray-400" />
                         </div>
@@ -79,7 +79,7 @@ export default function KeyFeatures() {
                 </div>
 
                 <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <div className="group relative bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-100 overflow-hidden">
+                    <div className="group relative bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-shadow duration-300 border border-gray-100 overflow-hidden">
                         <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-10 transition-opacity">
                             <ShieldCheck size={120} className="text-gray-400" />
                         </div>
@@ -98,7 +98,7 @@ export default function KeyFeatures() {
                         </p>
                     </div>
 
-                    <div className="group relative bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-100 overflow-hidden">
+                    <div className="group relative bg-white rounded-2xl p-8 shadow-sm hover:shadow-md transition-shadow duration-300 border border-gray-100 overflow-hidden">
                         <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-10 transition-opacity">
                             <ShieldCheck size={120} className="text-gray-400" />
                         </div>

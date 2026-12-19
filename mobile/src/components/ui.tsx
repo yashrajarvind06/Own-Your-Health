@@ -3,15 +3,16 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type Vi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "@/lib/theme";
 
-// Press feedback for every tappable surface: shrink to 0.96, then spring back past 1 and settle (the overshoot curve)
+// Press feedback for every tappable surface: a quick ease-out shrink on press, a softer return on release, no overshoot
 // (react-native-web supports CSS transitions); native shows the same pressed state without the ease.
-const ease = Platform.OS === "web"
-  ? ({ transitionProperty: "transform, opacity, background-color", transitionDuration: "220ms", transitionTimingFunction: "cubic-bezier(.34,1.56,.64,1)" } as any)
-  : null;
-/** Style for a Pressable's pressed state. "scale" for buttons, tiles and cards; "highlight" for list rows. */
-export const pressFx = (pressed: boolean, kind: "scale" | "highlight" = "scale") => [
-  ease,
-  pressed && (kind === "scale" ? { transform: [{ scale: 0.96 }], opacity: 0.92 } : { backgroundColor: "#eef2f7" }),
+const web = Platform.OS === "web";
+const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+const pressIn = web ? ({ transitionProperty: "transform, background-color", transitionDuration: "120ms", transitionTimingFunction: EASE_OUT } as any) : null;
+const release = web ? ({ transitionProperty: "transform, background-color", transitionDuration: "200ms", transitionTimingFunction: EASE_OUT } as any) : null;
+/** Style for a Pressable's pressed state. "scale" for buttons, tiles and chips; "card" for large cards; "highlight" for list rows. */
+export const pressFx = (pressed: boolean, kind: "scale" | "card" | "highlight" = "scale") => [
+  pressed ? pressIn : release,
+  pressed && (kind === "highlight" ? { backgroundColor: "#eef2f7" } : { transform: [{ scale: kind === "card" ? 0.98 : 0.97 }] }),
 ];
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {

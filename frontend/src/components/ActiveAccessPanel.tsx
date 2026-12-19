@@ -62,7 +62,7 @@ export function ActiveAccessPanel() {
             <div className="bg-blue-50 px-4 py-3 border-b border-blue-100 flex justify-between items-center">
                 <h3 className="font-bold text-blue-900 flex items-center gap-2">
                     <span className="relative flex h-3 w-3">
-                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                        <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
                         <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
                     </span>
                     Active Doctor Access

@@ -313,7 +313,7 @@ export default function ScanQR({ initialPatientId }: ScanQRProps) {
 
       {/* Profile & Reports */}
       <div className="space-y-6">
-        <Card title="Emergency Profile" className={`transition-all ${status === 'emergency' ? 'ring-2 ring-red-500 shadow-lg' : ''}`}>
+        <Card title="Emergency Profile" className={`transition-shadow ${status === 'emergency' ? 'ring-2 ring-red-500 shadow-lg' : ''}`}>
           {!emergencyProfile ? (
             <div className="text-gray-500 text-center py-6 text-sm flex flex-col items-center gap-3">
               {status === 'emergency' ? 'Loading...' : 'Emergency data hidden'}

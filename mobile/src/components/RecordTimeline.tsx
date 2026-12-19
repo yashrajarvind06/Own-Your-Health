@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,6 +9,8 @@ import { colors, trustBadge } from "@/lib/theme";
 import { Button, Group, Muted, Row, Segmented } from "./ui";
 import { AiSteps, FadeIn, SkeletonRows } from "./Loading";
 import { AiChip, AiDetailsView, StatusPill, flagged, type AiDetails } from "./AiSummary";
+import { Sheet } from "./Sheet";
+import VoiceNote, { type Dictation } from "./VoiceNote";
 
 export type Record_ = {
   id: number;
@@ -26,6 +28,8 @@ export type Record_ = {
   ai_summary?: string | null;
   ai_details?: AiDetails | null;
   ai_status?: "PENDING" | "DONE" | "FAILED" | null;
+  dictation?: Dictation | null; // a doctor's voice note: transcript, medicines, advice, follow-up
+  has_audio?: boolean;
 };
 
 const ICON: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -57,8 +61,10 @@ function Badge({ code }: { code: string }) {
   return <Text style={[styles.badge, { color: b.color, backgroundColor: b.color + "14" }]}>{b.label}</Text>;
 }
 
-type Tab = "ai" | "original" | "details";
+type Tab = "voice" | "ai" | "original" | "details";
 const TABS: { key: Tab; label: string }[] = [{ key: "ai", label: "AI Summary" }, { key: "original", label: "Original" }, { key: "details", label: "Details" }];
+// a voice note replaces the AI summary: the doctor's own words are the summary
+const VOICE_TABS: { key: Tab; label: string }[] = [{ key: "voice", label: "Voice note" }, TABS[1], TABS[2]];
 const longDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
 
 function RecordSheet({ record, own, onClose, onDelete, onUpdated }: {
@@ -69,11 +75,16 @@ function RecordSheet({ record, own, onClose, onDelete, onUpdated }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [freshUrl, setFreshUrl] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const voice = !!record?.dictation;
   useEffect(() => {
-    setTab("ai"); setError(null); setFreshUrl(null);
+    setTab(voice ? "voice" : "ai"); setError(null); setFreshUrl(null); setAudioUrl(null);
     // list links expire after 5 minutes, so ask for a new one each time the sheet opens
-    if (record) request<{ url: string }>(`/reports/${record.id}/file`).then((r) => setFreshUrl(absoluteUrl(r.url))).catch(() => {});
-  }, [record?.id, request]);
+    if (record) request<{ url: string; audio_url?: string | null }>(`/reports/${record.id}/file`).then((r) => {
+      setFreshUrl(absoluteUrl(r.url));
+      if (r.audio_url) setAudioUrl(absoluteUrl(r.audio_url));
+    }).catch(() => {});
+  }, [record?.id, request, voice]);
   if (!record) return null;
   const vitals = Object.entries(record.vitals ?? {}).filter(([, v]) => v !== null && v !== undefined);
   const fileUrl = freshUrl ?? (record.presigned_url ? absoluteUrl(record.presigned_url) : null);
@@ -91,10 +102,7 @@ function RecordSheet({ record, own, onClose, onDelete, onUpdated }: {
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <View style={styles.sheet}>
-        <View style={styles.grabber} />
+    <Sheet visible={true} onClose={onClose} style={styles.sheet}>
         <View style={styles.sheetHead}>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button"><Text style={styles.sheetLink}>Close</Text></Pressable>
           <Text style={styles.sheetTitle} numberOfLines={1}>{record.record_type}</Text>
@@ -108,8 +116,9 @@ function RecordSheet({ record, own, onClose, onDelete, onUpdated }: {
           </View>
           <Badge code={record.trust_badge} />
         </View>
-        <Segmented options={TABS} value={tab} onChange={setTab} />
+        <Segmented options={voice ? VOICE_TABS : TABS} value={tab} onChange={setTab} />
         <ScrollView contentContainerStyle={{ gap: 14, paddingTop: 12, paddingBottom: 34 }}>
+          {tab === "voice" && record.dictation && <VoiceNote note={record.dictation} audioUrl={audioUrl} date={record.record_date} />}
           {tab === "ai" && (
             record.ai_status === "PENDING" || busy ? (
               <AiSteps title="Writing your AI summary" steps={["Opening your document", "Reading the text", "Finding test values", "Writing the summary", "Final check"]} />
@@ -170,8 +179,7 @@ function RecordSheet({ record, own, onClose, onDelete, onUpdated }: {
             </>
           )}
         </ScrollView>
-      </View>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -341,9 +349,7 @@ const styles = StyleSheet.create({
   toast: { position: "absolute", left: 16, right: 16, bottom: 100, maxWidth: 480, alignSelf: "center", backgroundColor: "#1f2a44", borderRadius: 14, paddingHorizontal: 16, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   toastText: { color: "#fff", fontWeight: "600" },
   toastAction: { color: "#8ab4f8", fontWeight: "800", fontSize: 16 },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.35)" },
   sheet: { height: "90%", backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 16, paddingTop: 8, width: "100%", maxWidth: 560, alignSelf: "center" },
-  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: "#cfd6e2", alignSelf: "center", marginBottom: 8 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, marginBottom: 6, gap: 8 },
   sheetTitle: { fontSize: 17, fontWeight: "700", color: colors.text, flex: 1, textAlign: "center" },
   sheetLink: { color: colors.primary, fontSize: 17 },

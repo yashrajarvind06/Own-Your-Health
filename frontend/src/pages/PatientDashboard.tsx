@@ -220,7 +220,7 @@ export default function PatientDashboard() {
               <button
                 onClick={genQR}
                 disabled={!!qrToken}
-                className={`inline-flex items-center justify-center px-5 py-2.5 rounded-lg font-semibold shadow-md transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-300 ${!!qrToken
+                className={`inline-flex items-center justify-center px-5 py-2.5 rounded-lg font-semibold shadow-md transition-[color,background-color,box-shadow] duration-200 focus:outline-none focus:ring-2 focus:ring-blue-300 ${!!qrToken
                   ? "bg-gray-100 text-gray-400 cursor-not-allowed"
                   : "bg-white text-blue-600 hover:bg-blue-50 hover:shadow-lg"
                   }`}
@@ -232,7 +232,7 @@ export default function PatientDashboard() {
 
           <div className="bg-white p-4 rounded-xl shadow-xl transform rotate-1 transition-transform hover:rotate-0 min-h-[220px] min-w-[220px] flex items-center justify-center">
             {qrToken && secondsLeft !== null && secondsLeft > 0 ? (
-              <div className="flex flex-col items-center animate-in fade-in duration-300">
+              <div className="flex flex-col items-center">
                 <QRCodeCanvas value={qrToken} size={160} />
                 <div className="mt-4 flex flex-col items-center gap-1">
                   {/* Countdown */}
@@ -296,7 +296,7 @@ export default function PatientDashboard() {
           {/* 3. Quick Access */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <Link to="/patient/trends" className="block group">
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-violet-100 hover:shadow-md hover:border-violet-200 transition-all">
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-violet-100 hover:shadow-md hover:border-violet-200 transition-[border-color,box-shadow]">
                 <div className="w-12 h-12 bg-violet-50 rounded-lg flex items-center justify-center text-violet-600 text-2xl mb-4 group-hover:scale-110 transition-transform">
                   ≈
                 </div>
@@ -305,7 +305,7 @@ export default function PatientDashboard() {
               </div>
             </Link>
             <Link to="/patient/doctors" className="block group">
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-emerald-100 hover:shadow-md hover:border-emerald-200 transition-all">
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-emerald-100 hover:shadow-md hover:border-emerald-200 transition-[border-color,box-shadow]">
                 <div className="w-12 h-12 bg-emerald-50 rounded-lg flex items-center justify-center text-emerald-600 text-2xl mb-4 group-hover:scale-110 transition-transform">
                   +
                 </div>
@@ -314,7 +314,7 @@ export default function PatientDashboard() {
               </div>
             </Link>
             <Link to="/patient/emergency-profile" className="block group">
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-red-100 hover:shadow-md hover:border-red-200 transition-all">
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-red-100 hover:shadow-md hover:border-red-200 transition-[border-color,box-shadow]">
                 <div className="w-12 h-12 bg-red-50 rounded-lg flex items-center justify-center text-red-600 text-2xl mb-4 group-hover:scale-110 transition-transform">
                   🚑
                 </div>
@@ -324,7 +324,7 @@ export default function PatientDashboard() {
             </Link>
 
             <Link to="/patient/records" className="block group">
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-blue-100 hover:shadow-md hover:border-blue-200 transition-all">
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-blue-100 hover:shadow-md hover:border-blue-200 transition-[border-color,box-shadow]">
                 <div className="w-12 h-12 bg-blue-50 rounded-lg flex items-center justify-center text-blue-600 text-2xl mb-4 group-hover:scale-110 transition-transform">
                   📂
                 </div>
@@ -369,7 +369,7 @@ export default function PatientDashboard() {
 
               {/* Item 2 */}
               <div className="flex gap-4 group">
-                <div className="mt-0.5 text-amber-400 group-hover:animate-pulse transition-all duration-300">
+                <div className="mt-0.5 text-amber-400 group-hover:animate-pulse">
                   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
                 </div>
                 <div>

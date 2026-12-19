@@ -37,8 +37,8 @@ export default function EmergencyEditModal({ isOpen, onClose, initialData, onSav
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden transform transition-all scale-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 overflow-hidden">
                 <div className="bg-blue-600 px-6 py-4 flex justify-between items-center">
                     <h3 className="text-white font-bold text-lg">Edit Emergency Profile</h3>
                     <button onClick={onClose} className="text-blue-100 hover:text-white transition-colors">✕</button>

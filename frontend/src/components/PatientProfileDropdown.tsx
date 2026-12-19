@@ -52,7 +52,7 @@ export default function PatientProfileDropdown() {
             </button>
 
             {isOpen && (
-                <div className="absolute right-0 mt-3 w-64 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-50 animate-in fade-in zoom-in-95 duration-200 origin-top-right">
+                <div className="absolute right-0 mt-3 w-64 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-50 origin-top-right motion-safe:animate-pop motion-reduce:animate-fade">
                     <div className="px-4 py-3 border-b border-gray-50 bg-gray-50/50 rounded-t-xl">
                         <div className="flex items-center gap-2 mb-0.5">
                             <p className="text-sm font-semibold text-gray-900">{name}</p>

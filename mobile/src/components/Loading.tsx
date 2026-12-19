@@ -1,10 +1,12 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, Easing, StyleSheet, Text, View, type DimensionValue, type ViewStyle } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Platform, StyleSheet, Text, View, type DimensionValue, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/lib/theme";
 
+const native = Platform.OS !== "web";
+
 /** True when the phone asks for less motion; loaders then hold still instead of pulsing. */
-function useReduceMotion() {
+export function useReduceMotion() {
   const [reduce, setReduce] = useState(false);
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduce).catch(() => {});
@@ -115,10 +117,9 @@ export function AiSteps({ steps, done = false, every = 1800, title, compact }: {
     Animated.timing(bar, {
       toValue: done ? 1 : waiting ? 0.95 : (current + 1) / steps.length,
       duration: done ? 250 : waiting ? 15000 : every * PACE[current % PACE.length],
-      easing: Easing.out(Easing.cubic), useNativeDriver: false,
+      easing: Easing.out(Easing.cubic), useNativeDriver: native,
     }).start();
   }, [current, done, last, steps.length, every, bar]);
-  const width = bar.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
   const slow = !done && current >= last && secs >= 15;
 
   return (
@@ -130,7 +131,7 @@ export function AiSteps({ steps, done = false, every = 1800, title, compact }: {
           <Text style={styles.secs}>{secs}s</Text>
         </View>
       )}
-      <View style={styles.track}><Animated.View style={[styles.fill, { width }]} /></View>
+      <View style={styles.track}><Animated.View style={[styles.fill, { transform: [{ scaleX: bar }] }]} /></View>
       {steps.map((s, i) => (
         <View key={s} style={styles.step}>
           {i < current ? <Tick />
@@ -153,7 +154,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 6 },
   title: { color: colors.text, fontSize: 16, fontWeight: "700" },
   track: { height: 4, borderRadius: 2, backgroundColor: colors.aiSoft, overflow: "hidden" },
-  fill: { height: 4, borderRadius: 2, backgroundColor: colors.ai },
+  fill: { height: 4, width: "100%", backgroundColor: colors.ai, transformOrigin: "left" },
   step: { flexDirection: "row", alignItems: "center", gap: 10 },
   stepText: { color: colors.text, fontSize: 15 },
   secs: { color: colors.muted, fontSize: 13, fontVariant: ["tabular-nums"] },

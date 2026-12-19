@@ -234,7 +234,8 @@ def report_file(report_id: int, user: User = Depends(get_current_user), db: Sess
     if not r or r.deleted_at:
         raise HTTPException(status_code=404, detail="Report not found")
     acting_patient(db, user, r.patient_id if r.patient_id != user.id else None, "VIEW_RECORDS")
-    return {"url": file_url(r.file_key)}
+    # a doctor's voice note keeps its recording next to the file; same owner check, same short-lived link
+    return {"url": file_url(r.file_key), "audio_url": file_url(r.audio_key) if r.audio_key else None}
 
 
 @router.post("/{report_id}/summarize")

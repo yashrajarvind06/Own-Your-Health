@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
@@ -10,6 +10,7 @@ import { colors } from "@/lib/theme";
 import DateField from "@/components/DateField";
 import { Group, Muted, Row, ui } from "@/components/ui";
 import { AiSteps, FadeIn } from "@/components/Loading";
+import { Sheet } from "@/components/Sheet";
 
 type Picked = { uri: string; name: string; mimeType: string; file?: File };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -119,10 +120,7 @@ export default function Upload() {
       {error && <Text style={ui.error}>{error}</Text>}
       {!picked && <Muted>PDF or photo, up to 15 MB.</Muted>}
 
-      <Modal visible={typeOpen} transparent animationType="slide" onRequestClose={() => setTypeOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setTypeOpen(false)} accessibilityLabel="Close" />
-        <View style={styles.sheet}>
-          <View style={styles.grabber} />
+      <Sheet visible={typeOpen} onClose={() => setTypeOpen(false)} style={styles.sheet}>
           <Text style={styles.sheetTitle}>Record type</Text>
           <ScrollView contentContainerStyle={{ paddingBottom: 30 }}>
             <Group>
@@ -133,8 +131,7 @@ export default function Upload() {
               ))}
             </Group>
           </ScrollView>
-        </View>
-      </Modal>
+      </Sheet>
     </ScrollView>
   );
 }
@@ -148,8 +145,6 @@ const styles = StyleSheet.create({
   value: { color: colors.muted, fontSize: 17 },
   inline: { fontSize: 17, color: colors.text, textAlign: "right", minWidth: 120 },
   summary: { minHeight: 80, padding: 16, fontSize: 17, color: colors.text, textAlignVertical: "top" },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.35)" },
   sheet: { maxHeight: "75%", backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 16, paddingTop: 8, width: "100%", maxWidth: 560, alignSelf: "center" },
-  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: "#cfd6e2", alignSelf: "center", marginBottom: 8 },
   sheetTitle: { fontSize: 17, fontWeight: "700", color: colors.text, textAlign: "center", marginBottom: 10 },
 });

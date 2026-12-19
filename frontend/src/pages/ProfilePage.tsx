@@ -124,7 +124,7 @@ export default function ProfilePage({ embedded = false }: { embedded?: boolean }
     }
 
     return (
-        <div className="max-w-5xl mx-auto space-y-8 animate-in fade-in duration-500 px-4 sm:px-6">
+        <div className="max-w-5xl mx-auto space-y-8 px-4 sm:px-6">
             {/* 1. Page Header */}
             <div className="flex items-center justify-between border-b border-gray-100 pb-6">
                 <div>
@@ -230,14 +230,14 @@ export default function ProfilePage({ embedded = false }: { embedded?: boolean }
                                         value={editName}
                                         onChange={(e) => setEditName(e.target.value)}
                                         placeholder="Enter your display name"
-                                        className="pr-24 transition-all duration-200 focus:ring-2 focus:ring-blue-100"
+                                        className="pr-24 transition-[border-color,box-shadow] duration-200 focus:ring-2 focus:ring-blue-100"
                                     />
                                     <div className="absolute right-1 top-1 bottom-1 z-10">
                                         <Button
                                             size="sm"
                                             onClick={handleSaveName}
                                             disabled={savingName || !editName.trim() || editName === (user.display_name || "")}
-                                            className={`h-full px-4 text-xs font-semibold shadow-sm transition-all duration-200 disabled:opacity-100 disabled:bg-gray-100 disabled:text-gray-400 disabled:border-transparent rounded-md ${editName === (user.display_name || "")
+                                            className={`h-full px-4 text-xs font-semibold shadow-sm transition-[color,background-color,border-color,box-shadow] duration-200 disabled:opacity-100 disabled:bg-gray-100 disabled:text-gray-400 disabled:border-transparent rounded-md ${editName === (user.display_name || "")
                                                 ? "bg-gray-100 text-gray-400 border border-transparent"
                                                 : "bg-blue-600 hover:bg-blue-700 text-white shadow-md border border-blue-600 transform active:scale-95"
                                                 }`}
@@ -249,7 +249,7 @@ export default function ProfilePage({ embedded = false }: { embedded?: boolean }
                                 <p className="text-xs text-gray-500 mt-2 ml-1">
                                     {isDoctor ? "Shown to patients in audit logs." : "Shown in system access logs."}
                                 </p>
-                                {nameMessage && <p className="text-sm text-green-600 mt-2 font-medium flex items-center gap-1 animate-in fade-in slide-in-from-top-1">
+                                {nameMessage && <p className="text-sm text-green-600 mt-2 font-medium flex items-center gap-1">
                                     <Icons.Check /> {nameMessage}
                                 </p>}
                             </div>
@@ -383,7 +383,7 @@ export default function ProfilePage({ embedded = false }: { embedded?: boolean }
                     {/* 5. Security Section */}
                     <Card title="Security" description="Manage your account security" className="border-gray-200 shadow-sm hover:shadow-md transition-shadow duration-300">
                         <div className="space-y-3">
-                            <div className="group flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200 hover:border-blue-200 hover:bg-blue-50/50 transition-all duration-200">
+                            <div className="group flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200 hover:border-blue-200 hover:bg-blue-50/50 transition-colors duration-200">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-gray-100 rounded-lg group-hover:bg-blue-100 text-gray-600 group-hover:text-blue-600 transition-colors">
                                         <Icons.Key />
@@ -398,7 +398,7 @@ export default function ProfilePage({ embedded = false }: { embedded?: boolean }
                                 </Button>
                             </div>
 
-                            <div className="group flex items-center justify-between p-3 bg-red-50/50 rounded-xl border border-red-100 hover:bg-red-50 hover:border-red-200 transition-all duration-200">
+                            <div className="group flex items-center justify-between p-3 bg-red-50/50 rounded-xl border border-red-100 hover:bg-red-50 hover:border-red-200 transition-colors duration-200">
                                 <div className="flex items-center gap-3">
                                     <div className="p-2 bg-red-100 rounded-lg text-red-600">
                                         <Icons.Logout />
@@ -424,7 +424,7 @@ export default function ProfilePage({ embedded = false }: { embedded?: boolean }
 
             {/* 6. Footer Navigation */}
             {!embedded && <div className="text-center pt-8 border-t border-gray-100 pb-4">
-                <Link to="/dashboard" className="group inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-semibold px-5 py-2.5 rounded-full hover:bg-blue-50 transition-all duration-200 text-sm">
+                <Link to="/dashboard" className="group inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-semibold px-5 py-2.5 rounded-full hover:bg-blue-50 transition-colors duration-200 text-sm">
                     <span className="text-center">
                         {isDoctor
                             ? "View active sessions & audit logs"

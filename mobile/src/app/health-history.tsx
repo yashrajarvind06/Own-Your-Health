@@ -6,12 +6,16 @@ import { useSession } from "@/lib/session";
 import { colors } from "@/lib/theme";
 import { AiChip } from "@/components/AiSummary";
 import { Button, Group, Muted, Row, ui } from "@/components/ui";
-import { Skeleton, SkeletonRows } from "@/components/Loading";
+import { Skeleton, SkeletonRows, useReduceMotion } from "@/components/Loading";
+import { Sheet } from "@/components/Sheet";
 
 type Cited = { name: string; detail: string; report_ids: number[] };
+// headline, doctor_note, next_steps, status and verdict are newer; histories written before them lack these fields
 type History = {
-  overview: string; conditions: Cited[]; medications: Cited[]; allergies: string[];
-  trends: { name: string; change: string; direction: "rising" | "falling" | "stable"; report_ids: number[] }[];
+  headline?: string; overview: string; doctor_note?: string;
+  conditions: (Cited & { status?: "improving" | "stable" | "worse" | "unknown" })[]; medications: Cited[]; allergies: string[];
+  trends: { name: string; change: string; direction: "rising" | "falling" | "stable"; verdict?: "better" | "worse" | "steady" | "single"; report_ids: number[] }[];
+  next_steps?: { title: string; due?: string; report_ids: number[] }[];
   events: { date: string; title: string; detail?: string; report_ids: number[] }[];
   source: "AI" | "RULES"; report_count: number; generated_at: string; stale: boolean;
 };
@@ -19,12 +23,31 @@ type Payload = { ai_enabled: boolean; report_count: number; history: History | n
 type Doctor = { doctor_id: number; doctor_name: string; active: boolean; remaining_seconds: number; last_seen: string | null };
 
 const STEPS = ["Reading your medical reports", "Finding conditions and medicines", "Looking at trends and changes", "Writing your summary", "Almost ready"];
-const TREND = { rising: { label: "Rising", color: colors.danger }, falling: { label: "Falling", color: colors.warn }, stable: { label: "Stable", color: colors.ok } };
+// a number is good or bad news by what it means for health, not by which way it moves
+const VERDICT = {
+  better: { label: "Better", color: colors.ok }, worse: { label: "Worse", color: colors.danger },
+  steady: { label: "Steady", color: colors.muted }, single: { label: "One reading", color: colors.muted },
+};
+const DIRECTION = { rising: "Rising", falling: "Falling", stable: "Stable" }; // older histories: neutral, no judgement
+const STATUS = {
+  improving: { label: "Improving", color: colors.ok }, stable: { label: "Stable", color: colors.primary },
+  worse: { label: "Needs attention", color: colors.danger },
+} as const;
+const Pill = ({ label, color }: { label: string; color: string }) => <Text style={[styles.pill, { color, backgroundColor: color + "16" }]}>{label}</Text>;
+// "19 Dec" this year, "Nov 2025" for older years so the timeline never hides a year change
+const dayMonth = (s: string) => {
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return s;
+  return d.getFullYear() === new Date().getFullYear()
+    ? d.toLocaleDateString(undefined, { day: "numeric", month: "short" })
+    : d.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+};
 const cites = (ids: number[]) => (ids.length ? `${ids.length} report${ids.length > 1 ? "s" : ""}` : "");
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 /** Full-screen "analysing" moment: a breathing icon and a checklist that advances while the request runs. */
 function Analysing({ visible, done, reportCount, ai }: { visible: boolean; done: boolean; reportCount: number; ai: boolean }) {
+  const reduce = useReduceMotion();
   const pulse = useRef(new Animated.Value(0)).current;
   const [step, setStep] = useState(0);
   useEffect(() => {
@@ -34,10 +57,10 @@ function Analysing({ visible, done, reportCount, ai }: { visible: boolean; done:
       Animated.timing(pulse, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
       Animated.timing(pulse, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
     ]));
-    loop.start();
+    if (!reduce) loop.start(); // Reduce Motion: the orb holds still, the checklist still ticks
     const t = setInterval(() => setStep((s) => Math.min(s + 1, STEPS.length - 1)), 1600);
     return () => { loop.stop(); clearInterval(t); };
-  }, [visible, pulse]);
+  }, [visible, pulse, reduce]);
   const current = done ? STEPS.length : step;
   const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
   const halo = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.55] });
@@ -129,7 +152,7 @@ export default function HealthHistory() {
           title: "Health history",
           headerRight: () => h ? (
             <Pressable onPress={generate} hitSlop={10} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
-              <Text style={{ color: colors.primary, fontSize: 17 }}>Regenerate</Text>
+              <Text style={{ color: colors.primary, fontSize: 17 }}>Update</Text>
             </Pressable>
           ) : null,
         }} />
@@ -158,49 +181,70 @@ export default function HealthHistory() {
                 <Text style={styles.staleText}>You have new reports since this was written. Tap to update.</Text>
               </Pressable>
             )}
-            <View style={styles.card}>
+            <View style={[styles.card, h.source === "AI" && { backgroundColor: colors.aiSoft }]}>
               {h.source === "AI" ? <AiChip /> : <Text style={styles.basic}>Basic summary</Text>}
+              {!!h.headline && <Text style={styles.headline}>{h.headline}</Text>}
               <Text style={styles.body}>{h.overview}</Text>
               <Muted>From {h.report_count} reports · {shortDate(h.generated_at)} · Not a diagnosis</Muted>
             </View>
 
             {h.allergies.length > 0 && (
-              <Group label="Allergies">
-                {h.allergies.map((a, i) => (
-                  <Row key={a} title={a} last={i === h.allergies.length - 1} left={<Ionicons name="warning" size={20} color={colors.danger} />} />
+              <View style={styles.allergy} accessibilityRole="alert">
+                <Ionicons name="warning" size={20} color={colors.danger} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.allergyTitle}>Allergic to {h.allergies.join(", ")}</Text>
+                  <Text style={styles.allergySub}>Tell every doctor before a new prescription</Text>
+                </View>
+              </View>
+            )}
+            {!!h.next_steps?.length && (
+              <Group label="Coming up">
+                {h.next_steps.map((n, i) => (
+                  <Row key={n.title + i} title={n.title} subtitle={n.due ? `Due around ${n.due}` : null} last={i === h.next_steps!.length - 1}
+                    left={<Ionicons name="calendar-outline" size={20} color={colors.warn} />} />
+                ))}
+              </Group>
+            )}
+            {h.trends.length > 0 && (
+              <Group label="Your numbers">
+                {h.trends.map((t, i) => (
+                  <Row key={t.name} title={t.name} subtitle={t.change || null} last={i === h.trends.length - 1}
+                    right={t.verdict ? <Pill {...VERDICT[t.verdict]} /> : <Pill label={DIRECTION[t.direction]} color={colors.muted} />} />
                 ))}
               </Group>
             )}
             {h.conditions.length > 0 && (
               <Group label="Conditions">
-                {h.conditions.map((c, i) => (
-                  <Row key={c.name} title={c.name} subtitle={c.detail || null} last={i === h.conditions.length - 1}
-                    right={<Text style={styles.cite}>{cites(c.report_ids)}</Text>} />
-                ))}
+                {h.conditions.map((c, i) => {
+                  const s = c.status && c.status !== "unknown" ? STATUS[c.status] : null;
+                  return (
+                    <Row key={c.name} title={c.name} subtitle={c.detail || null} last={i === h.conditions.length - 1}
+                      right={s ? <Pill {...s} /> : <Text style={styles.cite}>{cites(c.report_ids)}</Text>} />
+                  );
+                })}
               </Group>
             )}
             {h.medications.length > 0 && (
               <Group label="Medicines">
                 {h.medications.map((m, i) => (
                   <Row key={m.name} title={m.name} subtitle={m.detail || null} last={i === h.medications.length - 1}
-                    right={<Text style={styles.cite}>{cites(m.report_ids)}</Text>} />
-                ))}
-              </Group>
-            )}
-            {h.trends.length > 0 && (
-              <Group label="Trends">
-                {h.trends.map((t, i) => (
-                  <Row key={t.name} title={t.name} subtitle={t.change || null} last={i === h.trends.length - 1}
-                    right={<Text style={[styles.pill, { color: TREND[t.direction].color, backgroundColor: TREND[t.direction].color + "16" }]}>{TREND[t.direction].label}</Text>} />
+                    left={<Ionicons name="medical" size={18} color={colors.primary} />} right={<Text style={styles.cite}>{cites(m.report_ids)}</Text>} />
                 ))}
               </Group>
             )}
             {h.events.length > 0 && (
-              <Group label="Key events">
+              <Group label="What happened">
                 {h.events.map((e, i) => (
-                  <Row key={`${e.date}-${i}`} title={e.title} subtitle={[e.date, e.detail].filter(Boolean).join(" · ")} last={i === h.events.length - 1} />
+                  <Row key={`${e.date}-${i}`} title={e.title} subtitle={e.detail || null} last={i === h.events.length - 1}
+                    left={<Text style={styles.when}>{dayMonth(e.date)}</Text>} />
                 ))}
               </Group>
+            )}
+            {!!h.doctor_note && (
+              <View style={styles.docNote}>
+                <Text style={styles.docLabel}>For your doctor</Text>
+                <Text style={styles.docText}>{h.doctor_note}</Text>
+              </View>
             )}
 
             {data!.shared_with.length > 0 && (
@@ -221,10 +265,7 @@ export default function HealthHistory() {
 
       <Analysing visible={generating} done={finished} reportCount={data?.report_count ?? 0} ai={!!data?.ai_enabled} />
 
-      <Modal visible={shareOpen} transparent animationType="slide" onRequestClose={() => setShareOpen(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setShareOpen(false)} accessibilityLabel="Close" />
-        <View style={styles.sheet}>
-          <View style={styles.grabber} />
+      <Sheet visible={shareOpen} onClose={() => setShareOpen(false)} style={styles.sheet}>
           <View style={styles.sheetHead}>
             <View style={{ width: 50 }} />
             <Text style={styles.sheetTitle}>Share history</Text>
@@ -252,8 +293,7 @@ export default function HealthHistory() {
             )}
             <Muted>The doctor sees only this summary, not your files. You can stop sharing any time.</Muted>
           </ScrollView>
-        </View>
-      </Modal>
+      </Sheet>
     </>
   );
 }
@@ -267,6 +307,14 @@ const styles = StyleSheet.create({
   stale: { flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: colors.aiSoft, borderRadius: 14, padding: 12, minHeight: 44 },
   staleText: { flex: 1, color: colors.ai, fontWeight: "600" },
   cite: { color: colors.muted, fontSize: 14 },
+  headline: { fontSize: 21, fontWeight: "700", color: colors.ai, lineHeight: 27 },
+  allergy: { flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: "#fdecea", borderRadius: 16, padding: 14, borderWidth: 1, borderColor: "#f6c9c4" },
+  allergyTitle: { fontSize: 16, fontWeight: "700", color: colors.danger },
+  allergySub: { fontSize: 13, color: colors.danger, marginTop: 2 },
+  when: { width: 52, fontSize: 13, color: colors.muted, fontVariant: ["tabular-nums"] },
+  docNote: { backgroundColor: "#eef1f6", borderRadius: 14, padding: 14, gap: 4 },
+  docLabel: { fontSize: 12, fontWeight: "700", color: colors.muted, textTransform: "uppercase", letterSpacing: 0.4 },
+  docText: { fontSize: 14, lineHeight: 20, color: colors.text },
   pill: { fontSize: 12, fontWeight: "700", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, overflow: "hidden" },
   stop: { minHeight: 44, justifyContent: "center", paddingHorizontal: 6 },
   overlay: { flex: 1, backgroundColor: "rgba(15,23,42,0.55)", alignItems: "center", justifyContent: "center", padding: 20 },
@@ -280,9 +328,7 @@ const styles = StyleSheet.create({
   stepText: { fontSize: 16, color: colors.text },
   privacy: { flexDirection: "row", gap: 10, backgroundColor: colors.primarySoft, borderRadius: 14, padding: 12, marginTop: 10 },
   privacyText: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 18 },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.35)" },
   sheet: { maxHeight: "80%", backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 16, paddingTop: 8, width: "100%", maxWidth: 560, alignSelf: "center" },
-  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: "#cfd6e2", alignSelf: "center", marginBottom: 8 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, marginBottom: 6 },
   sheetTitle: { fontSize: 17, fontWeight: "700", color: colors.text },
   link: { color: colors.primary, fontSize: 17 },

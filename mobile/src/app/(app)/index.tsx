@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -11,6 +11,7 @@ import SummaryCard, { type Summary } from "@/components/SummaryCard";
 import { Muted, pressFx, ui, WIDE } from "@/components/ui";
 import { FadeIn, Skeleton, SkeletonCard } from "@/components/Loading";
 import CoachMarks, { type CoachStep } from "@/components/CoachMarks";
+import { Sheet } from "@/components/Sheet";
 
 type ViewRef = ComponentRef<typeof View>;
 
@@ -124,10 +125,7 @@ function QrSheet({ visible, onClose, qr, setQr }: { visible: boolean; onClose: (
   }, [qr]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <View style={styles.sheet}>
-        <View style={styles.grabber} />
+    <Sheet visible={visible} onClose={onClose} style={styles.sheet} grabberStyle={styles.grabber} scrim="rgba(15,23,42,0.45)">
         <Text style={styles.sheetTitle}>Show this to your doctor</Text>
         <Muted>Scanning it sends you an access request. Nothing is shared until you approve.</Muted>
         <View style={styles.qrFrame}>
@@ -159,8 +157,7 @@ function QrSheet({ visible, onClose, qr, setQr }: { visible: boolean; onClose: (
         )}
         <Muted>Each doctor who scans a code sends their own request, and you approve each one separately.</Muted>
         <Pressable style={({ pressed }) => [styles.done, ...pressFx(pressed)]} onPress={onClose} accessibilityRole="button"><Text style={styles.doneText}>Done</Text></Pressable>
-      </View>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -310,7 +307,7 @@ export default function Home() {
     <View style={{ gap: 4 }}>
       <SectionHead title={first ? "Waiting for you" : "Latest record"} action="View all" onPress={() => router.push(first ? "/access" : "/records")} />
       {first ? (
-        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => router.push("/access")} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed, "card")]} onPress={() => router.push("/access")} accessibilityRole="button">
           <View style={styles.docAvatar}><Ionicons name="person" size={24} color={colors.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>{first.doctor_name ?? "A doctor"}</Text>
@@ -320,7 +317,7 @@ export default function Home() {
           <View style={styles.pill}><Text style={styles.pillText}>{pending.length > 1 ? `${pending.length} to review` : "Review"}</Text></View>
         </Pressable>
       ) : latest === undefined ? <SkeletonCard /> : latest ? (
-        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => router.push("/records")} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed, "card")]} onPress={() => router.push("/records")} accessibilityRole="button">
           <View style={[styles.docAvatar, { backgroundColor: "#e8f5e9" }]}><Ionicons name="document-text" size={22} color={colors.ok} /></View>
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>{latest.record_type}</Text>
@@ -329,7 +326,7 @@ export default function Home() {
           </View>
         </Pressable>
       ) : (
-        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => router.push("/upload")} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed, "card")]} onPress={() => router.push("/upload")} accessibilityRole="button">
           <View style={styles.docAvatar}><Ionicons name="cloud-upload" size={22} color={colors.primary} /></View>
           <Text style={[styles.cardTitle, { flex: 1 }]}>Upload your first record to get started</Text>
         </Pressable>
@@ -337,7 +334,7 @@ export default function Home() {
 
       <SectionHead title="Health Insights" action={fullSnapshot ? "Show less" : "View all"} onPress={() => setFullSnapshot(!fullSnapshot)} />
       {fullSnapshot ? <SummaryCard /> : (
-        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed)]} onPress={() => setFullSnapshot(true)} accessibilityRole="button">
+        <Pressable style={({ pressed }) => [styles.card, ...pressFx(pressed, "card")]} onPress={() => setFullSnapshot(true)} accessibilityRole="button">
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.cardTitle}>Your health snapshot</Text>
             {summary === undefined
@@ -442,9 +439,8 @@ const styles = StyleSheet.create({
   promiseHead: { color: "#fff", fontWeight: "700" },
   promiseText: { color: "#b0bec5", fontSize: 12, lineHeight: 17 },
   columns: { flexDirection: "row", gap: 24, alignItems: "flex-start" },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)" },
   sheet: { backgroundColor: "#fff", borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 22, paddingBottom: 34, alignItems: "center", gap: 8, width: "100%", maxWidth: 520, alignSelf: "center" },
-  grabber: { width: 44, height: 5, borderRadius: 3, backgroundColor: "#dfe6f0", marginBottom: 6 },
+  grabber: { width: 44, height: 5, borderRadius: 3, backgroundColor: "#dfe6f0" },
   sheetTitle: { fontSize: 19, fontWeight: "800", color: colors.text },
   qrFrame: { width: 236, height: 236, borderRadius: 18, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", marginTop: 8, padding: 8 },
   qrImg: { width: 220, height: 220 },

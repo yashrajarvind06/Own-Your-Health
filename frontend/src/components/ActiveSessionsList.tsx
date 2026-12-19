@@ -110,7 +110,7 @@ export function ActiveSessionsList({ onSelect, onSessionEnd, currentPatientId }:
                                 <div
                                     key={session.patient_id}
                                     onClick={() => onSelect(session)}
-                                    className={`group relative p-4 rounded-xl border-2 transition-all cursor-pointer shadow-sm
+                                    className={`group relative p-4 rounded-xl border-2 transition-[background-color,border-color,box-shadow] cursor-pointer shadow-sm
                                         ${isEmergency
                                             ? 'bg-red-50 border-red-200 hover:border-red-300'
                                             : isActive
@@ -166,7 +166,7 @@ export function ActiveSessionsList({ onSelect, onSessionEnd, currentPatientId }:
                                     {isEmergency && (
                                         <div className="absolute top-0 right-0 -mt-2 -mr-2">
                                             <span className="flex h-4 w-4">
-                                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                                                <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                                                 <span className="relative inline-flex rounded-full h-4 w-4 bg-red-500"></span>
                                             </span>
                                         </div>

@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, purposeLabel } from "@/lib/theme";
 import { Group, Muted, Row, pressFx } from "./ui";
+import { Sheet } from "./Sheet";
+import { useReduceMotion } from "./Loading";
+
+const native = Platform.OS !== "web";
+const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 
 export type LiveSession = {
   doctor_id: number; doctor_name: string; remaining_seconds: number;
@@ -85,24 +90,49 @@ export function LiveAccess({ sessions, onShowQr }: { sessions: LiveSession[]; on
 
 /** Slides in from the top when a new misuse alert arrives; tapping opens the notifications sheet. */
 export function AlertBanner({ alert, onOpen, onDismiss, top }: { alert: AlertItem | null; onOpen: () => void; onDismiss: () => void; top: number }) {
+  const reduce = useReduceMotion();
   const y = useRef(new Animated.Value(-160)).current;
+  const o = useRef(new Animated.Value(0)).current;
+  // every way out (✕, timeout, swipe, open) slides it back up the way it came, then hands over
+  const leave = useRef<(then: () => void, vy?: number) => void>(() => {});
+  leave.current = (then, vy = 0) => {
+    const out = reduce
+      ? Animated.timing(o, { toValue: 0, duration: 200, easing: EASE_OUT, useNativeDriver: native })
+      : vy < 0 // a flick keeps its speed on the way out (px/ms -> px/s)
+        ? Animated.spring(y, { toValue: -160, velocity: vy * 1000, stiffness: 439, damping: 41.9, mass: 1, overshootClamping: true, useNativeDriver: native })
+        : Animated.timing(y, { toValue: -160, duration: 200, easing: EASE_OUT, useNativeDriver: native });
+    out.start(then);
+  };
   useEffect(() => {
     if (!alert) return;
-    Animated.spring(y, { toValue: 0, useNativeDriver: true }).start();
-    const t = setTimeout(onDismiss, 9000);
+    if (reduce) { y.setValue(0); o.setValue(0); Animated.timing(o, { toValue: 1, duration: 200, easing: EASE_OUT, useNativeDriver: native }).start(); }
+    else { o.setValue(1); y.setValue(-160); Animated.timing(y, { toValue: 0, duration: 400, easing: EASE_OUT, useNativeDriver: native }).start(); }
+    const t = setTimeout(() => leave.current(onDismiss), 9000);
     return () => clearTimeout(t);
-  }, [alert, y, onDismiss]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alert]);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6,
+    onPanResponderMove: (_, g) => y.setValue(g.dy <= 0 ? g.dy : g.dy * 0.2),
+    onPanResponderRelease: (_, g) => {
+      if (g.dy < -40 || g.vy < -0.5) leave.current(dismissRef.current, Math.min(g.vy, -0.01));
+      // Apple's sheet spring (damping ratio 0.8, response 0.3 s), seeded with the finger's speed
+      else Animated.spring(y, { toValue: 0, velocity: g.vy * 1000, stiffness: 439, damping: 33.5, mass: 1, useNativeDriver: native }).start();
+    },
+  })).current;
   if (!alert) return null;
   return (
-    <Animated.View style={[styles.banner, { top: top + 8, transform: [{ translateY: y }] }]} accessibilityRole="alert">
-      <Pressable style={styles.bannerBody} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Security alert: ${alert.message}`}>
+    <Animated.View {...pan.panHandlers} style={[styles.banner, { top: top + 8, opacity: o, transform: [{ translateY: y }] }]} accessibilityRole="alert">
+      <Pressable style={styles.bannerBody} onPress={() => leave.current(onOpen)} accessibilityRole="button" accessibilityLabel={`Security alert: ${alert.message}`}>
         <View style={styles.bannerIcon}><Ionicons name="warning" size={20} color="#fff" /></View>
         <View style={{ flex: 1 }}>
           <Text style={styles.bannerTitle}>Unusual access detected</Text>
           <Text style={styles.bannerText} numberOfLines={2}>{alert.message.replace(/^Unusual access detected: /, "")}</Text>
         </View>
       </Pressable>
-      <Pressable onPress={onDismiss} hitSlop={10} accessibilityLabel="Dismiss" style={styles.bannerClose}>
+      <Pressable onPress={() => leave.current(onDismiss)} hitSlop={10} accessibilityLabel="Dismiss" style={styles.bannerClose}>
         <Ionicons name="close" size={18} color={colors.muted} />
       </Pressable>
     </Animated.View>
@@ -150,10 +180,7 @@ export function RequestPopup({ req, onDeny, onReview, onLater }: { req: RequestI
 /** The bell's sheet: security alerts first, then access requests waiting for a decision. */
 export function NotificationsSheet({ visible, onClose, alerts, pending }: { visible: boolean; onClose: () => void; alerts: AlertItem[]; pending: PendingItem[] }) {
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      <View style={styles.sheet}>
-        <View style={styles.grabber} />
+    <Sheet visible={visible} onClose={onClose} style={styles.sheet}>
         <View style={styles.sheetHead}>
           <View style={{ width: 50 }} />
           <Text style={styles.sheetTitle}>Notifications</Text>
@@ -177,8 +204,7 @@ export function NotificationsSheet({ visible, onClose, alerts, pending }: { visi
           </Group>
           {!alerts.length && !pending.length && <Muted>You're all caught up.</Muted>}
         </ScrollView>
-      </View>
-    </Modal>
+    </Sheet>
   );
 }
 
@@ -225,9 +251,7 @@ const styles = StyleSheet.create({
   popReview: { backgroundColor: colors.primary },
   popReviewText: { color: "#fff", fontWeight: "700", fontSize: 16 },
   popLater: { color: colors.primary, fontWeight: "600" },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.35)" },
   sheet: { maxHeight: "80%", backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 16, paddingTop: 8, width: "100%", maxWidth: 560, alignSelf: "center" },
-  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: "#cfd6e2", alignSelf: "center", marginBottom: 8 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, marginBottom: 6 },
   sheetTitle: { fontSize: 17, fontWeight: "700", color: colors.text },
   done: { color: colors.primary, fontSize: 17, fontWeight: "700" },

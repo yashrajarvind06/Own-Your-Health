@@ -104,7 +104,7 @@ export default function HowItWorks() {
                     <div className="bg-gray-100 p-1 rounded-xl inline-flex">
                         <button
                             onClick={() => setView("patients")}
-                            className={`px-6 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${view === "patients"
+                            className={`px-6 py-2 rounded-lg text-sm font-semibold transition-[color,background-color,box-shadow] duration-200 ${view === "patients"
                                     ? "bg-blue-600 text-white shadow-sm"
                                     : "text-gray-500 hover:text-gray-900"
                                 }`}
@@ -113,7 +113,7 @@ export default function HowItWorks() {
                         </button>
                         <button
                             onClick={() => setView("doctors")}
-                            className={`px-6 py-2 rounded-lg text-sm font-semibold transition-all duration-200 ${view === "doctors"
+                            className={`px-6 py-2 rounded-lg text-sm font-semibold transition-[color,background-color,box-shadow] duration-200 ${view === "doctors"
                                     ? "bg-blue-600 text-white shadow-sm"
                                     : "text-gray-500 hover:text-gray-900"
                                 }`}

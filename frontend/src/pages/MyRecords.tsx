@@ -52,8 +52,8 @@ const ManageAccessModal = ({
     if (!isOpen) return null;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200 slide-in-from-bottom-2">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
                 <div className="p-5 border-b border-gray-100 flex items-start justify-between">
                     <div>
                         <h3 className="text-lg font-bold text-gray-900">Manage Access</h3>
@@ -75,7 +75,7 @@ const ManageAccessModal = ({
                                 const isTemp = share.accessType === "TEMPORARY";
                                 return (
                                     <div key={share.sessionId} className={`flex items-center justify-between p-3 rounded-lg border 
-                                        ${isTemp ? 'bg-yellow-50 border-yellow-100' : 'bg-emerald-50 border-emerald-100'} transition-all duration-300`}>
+                                        ${isTemp ? 'bg-yellow-50 border-yellow-100' : 'bg-emerald-50 border-emerald-100'} transition-colors duration-300`}>
                                         <div>
                                             <div className="font-medium text-gray-900 flex items-center gap-2">
                                                 {share.doctorName}
@@ -131,7 +131,7 @@ const ReportCard = ({
     const tempShares = perm.shares.filter(s => s.accessType === "TEMPORARY");
 
     return (
-        <div className={`group rounded-xl border border-gray-200 bg-white p-5 flex flex-col justify-between h-full min-h-[320px] hover:shadow-lg transition-all duration-300 relative overflow-hidden`}>
+        <div className={`group rounded-xl border border-gray-200 bg-white p-5 flex flex-col justify-between h-full min-h-[320px] hover:shadow-lg transition-shadow duration-300 relative overflow-hidden`}>
 
             <div className="space-y-4">
                 {/* Header: Icon + Encrypted Badge (Always visible) */}
@@ -168,7 +168,7 @@ const ReportCard = ({
                     <div className="space-y-3">
                         {/* Standard Access Box */}
                         {standardShares.length > 0 && (
-                            <div className="p-4 rounded-xl border border-emerald-100 bg-emerald-50 animate-in fade-in zoom-in-95 duration-300">
+                            <div className="p-4 rounded-xl border border-emerald-100 bg-emerald-50">
                                 <div className="text-[10px] font-bold uppercase tracking-widest mb-3 text-emerald-700">
                                     Access Granted
                                 </div>
@@ -190,7 +190,7 @@ const ReportCard = ({
 
                         {/* Temporary Access Box */}
                         {tempShares.length > 0 && (
-                            <div className="p-4 rounded-xl border border-yellow-100 bg-yellow-50 animate-in fade-in zoom-in-95 duration-300">
+                            <div className="p-4 rounded-xl border border-yellow-100 bg-yellow-50">
                                 <div className="text-[10px] font-bold uppercase tracking-widest mb-3 text-yellow-700">
                                     Temporary Access
                                 </div>
@@ -295,7 +295,7 @@ const UploadCard = ({
     upload: () => void;
     uploading: boolean;
 }) => (
-    <div className="h-full min-h-[320px] border-2 border-dashed border-blue-200 rounded-xl bg-blue-50/50 hover:bg-blue-50 transition-colors flex flex-col p-6 relative group animate-in fade-in zoom-in-95 duration-500">
+    <div className="h-full min-h-[320px] border-2 border-dashed border-blue-200 rounded-xl bg-blue-50/50 hover:bg-blue-50 transition-colors flex flex-col p-6 relative group duration-500">
         <div className="absolute top-3 right-3">
             <div className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">New</div>
         </div>
@@ -555,7 +555,7 @@ export default function MyRecords() {
         : "";
 
     return (
-        <div className="max-w-7xl mx-auto p-6 space-y-8 animate-in fade-in duration-500">
+        <div className="max-w-7xl mx-auto p-6 space-y-8">
             {/* Header - Updated Text */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
@@ -577,7 +577,7 @@ export default function MyRecords() {
                         <input
                             type="text"
                             placeholder="Search reports by name..."
-                            className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all shadow-sm"
+                            className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-[border-color,box-shadow] shadow-sm"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
@@ -592,7 +592,7 @@ export default function MyRecords() {
             <PendingRequestsList onActionComplete={loadReportsAndPermissions} />
 
             {/* Grid */}
-            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch animate-in fade-in duration-700 slide-in-from-bottom-4`}>
+            <div className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 items-stretch`}>
 
                 {/* Only show UploadCard if NOT searching */}
                 {!searchQuery && (
@@ -629,7 +629,7 @@ export default function MyRecords() {
 
             {/* No Results matched Search */}
             {filteredReports.length === 0 && !loading && searchQuery && (
-                <div className="col-span-full py-12 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200 animate-in fade-in zoom-in-95">
+                <div className="col-span-full py-12 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200">
                     <div className="text-gray-400 mb-2">
                         <Search size={24} className="mx-auto" />
                     </div>

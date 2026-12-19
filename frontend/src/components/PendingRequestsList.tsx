@@ -50,7 +50,7 @@ export default function PendingRequestsList({ onActionComplete }: { onActionComp
     if (requests.length === 0) return null;
 
     return (
-        <div className="mb-6 bg-orange-50 border border-orange-200 rounded-xl p-4 animate-in fade-in slide-in-from-top-4 duration-500">
+        <div className="mb-6 bg-orange-50 border border-orange-200 rounded-xl p-4">
             <h3 className="text-orange-800 font-bold flex items-center gap-2 mb-3">
                 <span className="flex h-2 w-2 rounded-full bg-orange-600 animate-pulse"></span>
                 Action Required: Pending Requests
@@ -58,7 +58,7 @@ export default function PendingRequestsList({ onActionComplete }: { onActionComp
 
             <div className="space-y-3">
                 {requests.map(req => (
-                    <div key={req.id} className="bg-white p-3 rounded-lg border border-orange-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 transition-all duration-300 hover:shadow-md">
+                    <div key={req.id} className="bg-white p-3 rounded-lg border border-orange-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3 transition-shadow duration-200 hover:shadow-md">
                         <div>
                             <div className="font-semibold text-gray-900">{req.doctor_name} wants to access <span className="text-blue-600">{req.report_name}</span></div>
                             <div className="text-sm text-gray-500">Reason: {req.reason}</div>

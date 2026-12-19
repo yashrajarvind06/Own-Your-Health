@@ -104,7 +104,7 @@ export default function WelcomeTour({ visible, onClose }: { visible: boolean; on
   const close = (href?: string) => {
     if (closing.current) return;
     closing.current = true;
-    Animated.timing(exit, { toValue: 0, duration: 260, easing: Easing.in(Easing.cubic), useNativeDriver: native }).start(() => {
+    Animated.timing(exit, { toValue: 0, duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: native }).start(() => {
       onClose(!!href);
       if (href) router.push(href as any);
     });

@@ -66,7 +66,7 @@ export function ReportSelectionModal({ onConfirm, onCancel, patientId }: ReportS
                                 <div
                                     key={r.id}
                                     onClick={() => toggle(r.id)}
-                                    className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-all
+                                    className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors
                                         ${selected.has(r.id) ? 'bg-blue-50 border-blue-500' : 'bg-white border-gray-200 hover:border-blue-300'}
                                     `}
                                 >

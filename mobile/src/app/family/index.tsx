@@ -1,11 +1,12 @@
 import { useCallback, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { router, Stack, useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSession } from "@/lib/session";
 import { colors, PERMISSIONS } from "@/lib/theme";
 import { Group, Muted, Row, Segmented, ui } from "@/components/ui";
 import { SkeletonRows } from "@/components/Loading";
+import { Sheet } from "@/components/Sheet";
 
 export type Member = {
   id: number; name: string; relation: string; phone: string; permissions: string[];
@@ -92,10 +93,7 @@ export default function Family() {
         </>}
       </ScrollView>
 
-      <Modal visible={!!editing} transparent animationType="slide" onRequestClose={() => setEditing(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setEditing(null)} accessibilityLabel="Close" />
-        <View style={styles.sheet}>
-          <View style={styles.grabber} />
+      <Sheet visible={!!editing} onClose={() => setEditing(null)} style={styles.sheet}>
           <View style={styles.sheetHead}>
             <Pressable onPress={() => setEditing(null)} hitSlop={10} accessibilityRole="button"><Text style={styles.link}>Cancel</Text></Pressable>
             <Text style={styles.sheetTitle}>{editing?.name}</Text>
@@ -127,17 +125,14 @@ export default function Family() {
             </Group>
             <Muted>Changes take effect immediately.</Muted>
           </ScrollView>
-        </View>
-      </Modal>
+      </Sheet>
     </>
   );
 }
 
 const styles = StyleSheet.create({
   avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  backdrop: { flex: 1, backgroundColor: "rgba(15,23,42,0.35)" },
   sheet: { maxHeight: "88%", backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 16, paddingTop: 8, width: "100%", maxWidth: 560, alignSelf: "center" },
-  grabber: { width: 40, height: 5, borderRadius: 3, backgroundColor: "#cfd6e2", alignSelf: "center", marginBottom: 8 },
   sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, marginBottom: 6 },
   sheetTitle: { fontSize: 17, fontWeight: "700", color: colors.text },
   link: { color: colors.primary, fontSize: 17 },

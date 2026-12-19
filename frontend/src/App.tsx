@@ -34,15 +34,15 @@ function Landing() {
         </div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-sm font-semibold mb-8 animate-in fade-in slide-in-from-bottom-4 duration-500 shadow-sm">
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-sm font-semibold mb-8 shadow-sm">
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+              <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
             </span>
             Patient-Controlled Access, Verified Care
           </div>
 
-          <h1 className="text-5xl md:text-7xl font-extrabold text-gray-900 tracking-tight mb-8 leading-tight animate-in fade-in slide-in-from-bottom-6 duration-700">
+          <h1 className="text-5xl md:text-7xl font-extrabold text-gray-900 tracking-tight mb-8 leading-tight">
             Secure Health Records, <br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">
               Shared On Your Terms
@@ -50,19 +50,19 @@ function Landing() {
           </h1>
 
 
-          <p className="max-w-2xl mx-auto text-xl text-gray-600 mb-10 leading-relaxed animate-in fade-in slide-in-from-bottom-6 duration-700 delay-100">
+          <p className="max-w-2xl mx-auto text-xl text-gray-600 mb-10 leading-relaxed">
             OwnYourHealth helps patients manage records, share access through QR or direct doctor requests,
             track OCR-derived health trends, and work only with HPR-verified doctors in a secure, auditable workflow.
           </p>
 
-          <div className="flex flex-col sm:flex-row gap-4 justify-center items-center animate-in fade-in slide-in-from-bottom-6 duration-700 delay-200">
+          <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
             <Link to="/register">
-              <Button size="xl" className="shadow-lg shadow-blue-500/20 px-8 text-lg h-14 bg-blue-600 hover:bg-blue-700 transition-all hover:scale-105">
+              <Button size="xl" className="shadow-lg shadow-blue-500/20 px-8 text-lg h-14 bg-blue-600 hover:bg-blue-700 hover:scale-105">
                 Get Started Now
               </Button>
             </Link>
             <Link to="/login">
-              <Button variant="outline" size="xl" className="px-8 text-lg h-14 bg-white hover:bg-gray-50 text-gray-700 border-gray-200 transition-all hover:scale-105">
+              <Button variant="outline" size="xl" className="px-8 text-lg h-14 bg-white hover:bg-gray-50 text-gray-700 border-gray-200 hover:scale-105">
                 I have an account
               </Button>
             </Link>
